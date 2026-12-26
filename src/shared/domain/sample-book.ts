@@ -5,7 +5,7 @@ export const SAMPLE_BOOK_ID = 'sample-dom-casmurro';
 export const SAMPLE_BOOK: BookRecord = {
   id: SAMPLE_BOOK_ID,
   ownerId: 'demo',
-  title: 'Dom Casmurro (Trecho Demonstrativo)',
+  title: 'Dom Casmurro',
   author: 'Machado de Assis',
   sourceFormat: 'epub',
   language: 'pt-BR',

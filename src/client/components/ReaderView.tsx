@@ -1,27 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  CheckCircle2,
-  Download,
-  List,
-  Loader2,
-  Minus,
-  Plus,
-  Sparkles,
-  Volume2,
-} from 'lucide-react';
+import { ChevronLeft, List, Loader2, X } from 'lucide-react';
 import type { BookRecord, ChapterRecord } from '../../shared/domain/book';
-import type { ReaderTheme } from '../../shared/domain/settings';
 import type { ReaderPlayerState } from '../hooks/useReaderPlayer';
+import {
+  estimateChapterRemainingMinutes,
+  formatMinutes,
+  splitChapterTitle,
+} from '../lib/format';
+import { cn } from '@/lib/utils';
+import {
+  FONT_LABELS,
+  FONT_STACKS,
+  LEADING_LABELS,
+  LEADING_VALUES,
+  READER_THEME_ORDER,
+  READER_THEMES,
+  type ReaderFontFamily,
+  type ReaderHighlightMode,
+  type ReaderLeading,
+  type ReaderNotesMode,
+  type ReaderPreferences,
+} from '../services/reader-preferences-store';
+import { BookCover } from './BookCover';
+import { Button } from './ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
+import { SegmentedControl } from './ui/segmented-control';
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from './ui/sheet';
 
 interface ReaderViewProps {
   book: BookRecord;
   chapters: ChapterRecord[];
   player: ReaderPlayerState;
-  theme: ReaderTheme;
-  fontSize: number;
+  prefs: ReaderPreferences;
   directingChapter: boolean;
-  onChangeTheme: (theme: ReaderTheme) => void;
-  onChangeFontSize: (size: number) => void;
+  onUpdatePrefs: (patch: Partial<ReaderPreferences>) => void;
+  onBackLibrary: () => void;
   onDirectCurrentChapter: () => void;
   onOpenExport: () => void;
 }
@@ -30,217 +43,440 @@ export function ReaderView({
   book,
   chapters,
   player,
-  theme,
-  fontSize,
+  prefs,
   directingChapter,
-  onChangeTheme,
-  onChangeFontSize,
+  onUpdatePrefs,
+  onBackLibrary,
   onDirectCurrentChapter,
   onOpenExport,
 }: ReaderViewProps) {
-  const [showMobileChapters, setShowMobileChapters] = useState(false);
-  const [showDirectorCues, setShowDirectorCues] = useState(true);
-  const activeSegmentRef = useRef<HTMLDivElement | null>(null);
+  const [tocOpen, setTocOpen] = useState(false);
+  const activeSegmentRef = useRef<HTMLButtonElement | null>(null);
 
   const activeChapter = chapters[player.chapterIndex];
+  const themeMeta = READER_THEMES[prefs.readerTheme];
 
-  // Auto-scroll smoothly to the currently spoken segment
   useEffect(() => {
     if (player.status === 'playing' || player.status === 'loading') {
-      activeSegmentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      activeSegmentRef.current?.scrollIntoView({
+        behavior: reduced ? 'auto' : 'smooth',
+        block: 'center',
+      });
     }
   }, [player.chapterIndex, player.segmentIndex, player.status]);
 
-  if (!activeChapter) {
-    return (
-      <div className="alert-banner alert-info">
-        <span>Carregando capítulos de {book.title}...</span>
-      </div>
-    );
-  }
+  const parsedTitle = activeChapter
+    ? splitChapterTitle(activeChapter.title)
+    : { numeral: '', heading: '' };
+
+  const remainingMin = estimateChapterRemainingMinutes(
+    activeChapter,
+    player.segmentIndex,
+    player.playbackRate
+  );
+
+  const highlightClass =
+    prefs.highlightMode === 'underline'
+      ? 'reader-seg-underline'
+      : prefs.highlightMode === 'focus'
+        ? 'reader-seg-focus'
+        : 'reader-seg-bg';
 
   return (
-    <div className="reader-layout">
-      <aside
-        className={`chapter-sidebar ${showMobileChapters ? '' : 'mobile-hidden'}`}
-        aria-label="Índice de capítulos"
-      >
-        <div className="chapter-sidebar-header">
-          <h2 className="chapter-sidebar-title">Capítulos ({chapters.length})</h2>
-        </div>
-        <ul className="chapter-list">
-          {chapters.map((ch) => (
-            <li key={ch.id}>
-              <button
-                type="button"
-                className={`chapter-item ${ch.index === player.chapterIndex ? 'is-active' : ''}`}
-                onClick={() => {
-                  player.selectChapter(ch.index);
-                  setShowMobileChapters(false);
-                }}
-              >
-                <span className="chapter-item-name">{ch.title}</span>
-                {ch.directed && (
-                  <Sparkles size={13} style={{ flexShrink: 0, opacity: 0.85 }} aria-label="Dirigido por IA" />
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </aside>
-
-      <article className="reader-canvas" aria-label="Texto do livro">
-        <div className="reader-toolbar">
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <button
-              id="reader-toggle-chapters"
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setShowMobileChapters((prev) => !prev)}
-            >
-              <List size={15} />
-              <span>Capítulos</span>
-            </button>
-
-            <button
-              id="reader-direct-chapter"
-              type="button"
-              className="btn btn-secondary"
-              disabled={directingChapter}
-              onClick={onDirectCurrentChapter}
-              title="Analisa diálogos, pausas e emoções deste capítulo com Gemini ou Ollama"
-            >
-              {directingChapter ? (
-                <Loader2 size={15} className="spinner" />
-              ) : (
-                <Sparkles size={15} />
-              )}
-              <span>
-                {directingChapter
-                  ? 'Dirigindo entonação...'
-                  : activeChapter.directed
-                    ? 'Redirigir entonação'
-                    : 'Dirigir entonação (IA)'}
-              </span>
-            </button>
-
-            <button
-              id="reader-open-export"
-              type="button"
-              className="btn btn-secondary"
-              onClick={onOpenExport}
-            >
-              <Download size={15} />
-              <span>Exportar Audiolivro</span>
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div className="theme-pills" role="group" aria-label="Tema de leitura">
-              {(['paper', 'sepia', 'ink'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`theme-pill ${theme === t ? 'is-active' : ''}`}
-                  onClick={() => onChangeTheme(t)}
-                >
-                  {t === 'paper' ? 'Papel' : t === 'sepia' ? 'Sépia' : 'Noite'}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon"
-              aria-label="Diminuir fonte"
-              onClick={() => onChangeFontSize(Math.max(14, fontSize - 1))}
-            >
-              <Minus size={15} />
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon"
-              aria-label="Aumentar fonte"
-              onClick={() => onChangeFontSize(Math.min(28, fontSize + 1))}
-            >
-              <Plus size={15} />
-            </button>
-          </div>
-        </div>
+    <div className="flex flex-1 flex-col min-h-dvh">
+      {/* Minimal sticky top chrome */}
+      <header className="sticky top-0 z-20 flex h-13 items-center gap-1 px-2 sm:px-3 bg-[var(--bg)]/90 backdrop-blur-md">
+        <Button
+          id="reader-back-library"
+          variant="ghost"
+          size="icon"
+          onClick={onBackLibrary}
+          aria-label="Voltar à biblioteca"
+        >
+          <ChevronLeft className="h-[22px] w-[22px]" aria-hidden="true" />
+        </Button>
 
         <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            marginBottom: 8,
-          }}
+          className="flex-1 min-w-0 px-2 text-center text-[13px] text-[var(--muted)] truncate"
+          title={book.title}
         >
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-            {book.title} • {book.author}
-          </span>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            style={{ fontSize: '0.76rem', padding: '4px 8px' }}
-            onClick={() => setShowDirectorCues((v) => !v)}
-          >
-            {showDirectorCues ? 'Ocultar notas de direção' : 'Mostrar notas de direção'}
-          </button>
+          {book.title}
         </div>
 
-        <h1 className="reader-chapter-heading">{activeChapter.title}</h1>
+        <Button
+          id="reader-open-toc"
+          variant="ghost"
+          size="icon"
+          onClick={() => setTocOpen(true)}
+          aria-label="Capítulos"
+          aria-expanded={tocOpen}
+        >
+          <List className="h-5 w-5" aria-hidden="true" />
+        </Button>
 
-        <div className="segment-list">
-          {activeChapter.segments.map((seg, idx) => {
-            const isCurrent = idx === player.segmentIndex;
-            const isCached = player.cachedSegmentIds.has(seg.id);
-            return (
-              <div
-                key={seg.id}
-                ref={isCurrent ? activeSegmentRef : null}
-                role="button"
-                tabIndex={0}
-                className={`segment-block ${isCurrent ? 'is-current' : ''} ${
-                  seg.speaker === 'dialogue' ? 'is-dialogue' : ''
-                }`}
-                style={{ fontSize: `${fontSize}px` }}
-                onClick={() => player.playSegment(player.chapterIndex, idx)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    player.playSegment(player.chapterIndex, idx);
-                  }
-                }}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              id="reader-open-aa"
+              variant="ghost"
+              size="icon"
+              className="w-11 font-editorial text-[18px] font-medium"
+              aria-label="Aparência do texto"
+            >
+              Aa
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent aria-label="Aparência do texto">
+            {/* Font size stepper */}
+            <div
+              role="group"
+              aria-label="Tamanho da fonte"
+              className="flex h-[42px] items-center rounded-xl bg-[var(--fill)] overflow-hidden"
+            >
+              <button
+                id="reader-font-minus"
+                type="button"
+                aria-label="Diminuir fonte"
+                onClick={() => onUpdatePrefs({ fontSize: Math.max(14, prefs.fontSize - 1) })}
+                className="flex h-full w-16 items-center justify-center font-editorial text-sm hover:bg-[var(--fill-strong)] transition-colors cursor-pointer"
               >
-                {showDirectorCues && (seg.speaker === 'dialogue' || seg.styleHint || isCached || isCurrent) && (
-                  <div className="segment-cue-bar">
-                    {isCurrent && (
-                      <span className="cue-tag cue-tag-dialogue">
-                        <Volume2 size={11} />
-                        {player.status === 'loading' ? 'Sintetizando...' : 'Lendo agora'}
-                      </span>
-                    )}
-                    {seg.speaker === 'dialogue' && (
-                      <span className="cue-tag cue-tag-dialogue">
-                        {seg.speakerName ? `Diálogo · ${seg.speakerName}` : 'Diálogo'}
-                      </span>
-                    )}
-                    {isCached && (
-                      <span className="cue-tag cue-tag-cached" title="Salvo em cache neste dispositivo">
-                        <CheckCircle2 size={11} /> Offline
-                      </span>
-                    )}
-                    {seg.styleHint && <span className="cue-hint">{seg.styleHint}</span>}
+                A
+              </button>
+              <span className="flex-1 text-center text-[13px] font-medium tabular-nums">
+                {prefs.fontSize} px
+              </span>
+              <button
+                id="reader-font-plus"
+                type="button"
+                aria-label="Aumentar fonte"
+                onClick={() => onUpdatePrefs({ fontSize: Math.min(28, prefs.fontSize + 1) })}
+                className="flex h-full w-16 items-center justify-center font-editorial text-[22px] hover:bg-[var(--fill-strong)] transition-colors cursor-pointer"
+              >
+                A
+              </button>
+            </div>
+
+            {/* 7 Apple Books Themes */}
+            <div className="mt-3.5 mb-2 text-xs text-[var(--muted)]">Tema</div>
+            <div className="grid grid-cols-4 gap-x-1.5 gap-y-2.5">
+              {READER_THEME_ORDER.map((themeId) => {
+                const meta = READER_THEMES[themeId];
+                const active = prefs.readerTheme === themeId;
+                return (
+                  <button
+                    key={themeId}
+                    id={`reader-theme-${themeId}`}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdatePrefs({ readerTheme: themeId })}
+                    className="flex flex-col items-center gap-1.5 text-xs cursor-pointer rounded-xl"
+                  >
+                    <span
+                      className={cn(
+                        'grid h-[50px] w-[50px] place-items-center rounded-[13px] font-editorial text-[19px] transition-shadow',
+                        active
+                          ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--surface)]'
+                          : 'shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.24)]'
+                      )}
+                      style={{
+                        backgroundColor: meta.bg,
+                        color: meta.fg,
+                        fontWeight: meta.weight ?? 400,
+                      }}
+                    >
+                      Aa
+                    </span>
+                    <span className={active ? 'font-semibold' : 'text-[var(--muted)]'}>
+                      {meta.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Font family */}
+            <div className="mt-3.5 mb-1.5 text-xs text-[var(--muted)]">Fonte</div>
+            <SegmentedControl<ReaderFontFamily>
+              ariaLabel="Família tipográfica"
+              fullWidth
+              value={prefs.fontFamily}
+              onChange={(fontFamily) => onUpdatePrefs({ fontFamily })}
+              options={(Object.keys(FONT_LABELS) as ReaderFontFamily[]).map((k) => ({
+                value: k,
+                label: FONT_LABELS[k],
+                style: { fontFamily: FONT_STACKS[k] },
+              }))}
+            />
+
+            {/* Leading */}
+            <div className="mt-3.5 mb-1.5 text-xs text-[var(--muted)]">Entrelinha</div>
+            <SegmentedControl<ReaderLeading>
+              ariaLabel="Espaçamento entre linhas"
+              fullWidth
+              value={prefs.leading}
+              onChange={(leading) => onUpdatePrefs({ leading })}
+              options={(Object.keys(LEADING_LABELS) as ReaderLeading[]).map((k) => ({
+                value: k,
+                label: LEADING_LABELS[k],
+              }))}
+            />
+
+            {/* Current segment highlight */}
+            <div className="mt-3.5 mb-1.5 text-xs text-[var(--muted)]">Trecho atual</div>
+            <SegmentedControl<ReaderHighlightMode>
+              ariaLabel="Destaque do trecho atual"
+              fullWidth
+              value={prefs.highlightMode}
+              onChange={(highlightMode) => onUpdatePrefs({ highlightMode })}
+              options={[
+                { value: 'bg', label: 'Fundo' },
+                { value: 'underline', label: 'Sublinhado' },
+                { value: 'focus', label: 'Foco' },
+              ]}
+            />
+
+            {/* Direction notes placement */}
+            <div className="mt-3.5 mb-1.5 text-xs text-[var(--muted)]">Notas de direção</div>
+            <SegmentedControl<ReaderNotesMode>
+              ariaLabel="Posição das notas de direção"
+              fullWidth
+              value={prefs.notesMode}
+              onChange={(notesMode) => onUpdatePrefs({ notesMode })}
+              options={[
+                { value: 'margin', label: 'Na margem' },
+                { value: 'inline', label: 'Acima' },
+                { value: 'off', label: 'Ocultas' },
+              ]}
+            />
+          </PopoverContent>
+        </Popover>
+      </header>
+
+      {/* Main editorial reading column */}
+      {!activeChapter ? (
+        <div className="flex flex-1 items-center justify-center px-6 py-20 text-sm text-[var(--muted)]">
+          Carregando capítulos de {book.title}…
+        </div>
+      ) : (
+        <main className="flex-1 px-5 sm:px-7 pb-36">
+          <article
+            aria-label="Texto do capítulo"
+            className={cn(
+              'pt-2 hyphens-auto break-words',
+              prefs.notesMode === 'margin'
+                ? 'mx-auto max-w-[34em] lg:max-w-none lg:w-full'
+                : 'mx-auto max-w-[34em]'
+            )}
+            style={{
+              fontFamily: FONT_STACKS[prefs.fontFamily],
+              fontSize: `${prefs.fontSize}px`,
+              lineHeight: LEADING_VALUES[prefs.leading],
+              fontWeight: themeMeta.weight ?? 400,
+              overflowWrap: 'anywhere',
+            }}
+          >
+            <div
+              className={cn(
+                prefs.notesMode === 'margin' &&
+                  'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34em)_minmax(0,1fr)]'
+              )}
+            >
+              <header
+                className={cn(
+                  'mt-[1.2em] mb-[1.6em] text-center',
+                  prefs.notesMode === 'margin' && 'lg:col-start-2'
+                )}
+              >
+                {parsedTitle.numeral && (
+                  <div className="font-sans text-[13px] font-medium text-[var(--muted)]">
+                    {parsedTitle.numeral}
                   </div>
                 )}
-                <span>{seg.text}</span>
+                {parsedTitle.heading && (
+                  <h1 className="mt-1 text-[1.45em] font-medium leading-[1.2] tracking-[-0.014em]">
+                    {parsedTitle.heading}
+                  </h1>
+                )}
+              </header>
+            </div>
+
+            <div className="space-y-[0.28em]">
+              {activeChapter.segments.map((seg, idx) => {
+                const isCurrent = idx === player.segmentIndex;
+                const speakerTag =
+                  seg.speaker === 'dialogue' ? seg.speakerName || 'Diálogo' : undefined;
+                const noteText = [speakerTag, seg.styleHint].filter(Boolean).join(' · ');
+                const showNote =
+                  prefs.notesMode !== 'off' && activeChapter.directed && noteText.length > 0;
+                const isMargin = prefs.notesMode === 'margin';
+
+                return (
+                  <div
+                    key={seg.id}
+                    className={cn(
+                      isMargin &&
+                        'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34em)_minmax(0,1fr)] lg:items-start'
+                    )}
+                  >
+                    {showNote && (
+                      <div
+                        className={cn(
+                          'font-sans text-xs leading-[1.4] font-normal not-italic tracking-normal break-words',
+                          isCurrent ? 'text-[var(--accent)]' : 'text-[var(--muted)]',
+                          isMargin
+                            ? 'mb-1 mt-2 text-left lg:col-start-1 lg:justify-self-end lg:text-right lg:max-w-[220px] lg:pr-7 lg:mt-0 lg:mb-0 lg:pt-[0.35em]'
+                            : 'mb-1 mt-2 text-left'
+                        )}
+                      >
+                        {noteText}
+                      </div>
+                    )}
+
+                    <button
+                      id={`reader-seg-${idx}`}
+                      ref={isCurrent ? activeSegmentRef : null}
+                      type="button"
+                      aria-current={isCurrent ? 'true' : 'false'}
+                      onClick={() => player.playSegment(player.chapterIndex, idx)}
+                      className={cn(
+                        'block w-[calc(100%+0.8em)] -mx-[0.4em] rounded-md px-[0.4em] py-[0.16em] text-left transition-[background-color,opacity] duration-200 cursor-pointer',
+                        isMargin && 'lg:col-start-2',
+                        idx > 0 && 'indent-[1.5em]',
+                        highlightClass
+                      )}
+                    >
+                      <span className="seg-text">{seg.text}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {!activeChapter.directed && (
+              <div
+                className={cn(
+                  prefs.notesMode === 'margin' &&
+                    'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34em)_minmax(0,1fr)]'
+                )}
+              >
+                <p
+                  className={cn(
+                    'mt-8 text-center font-sans text-xs text-[var(--muted)]',
+                    prefs.notesMode === 'margin' && 'lg:col-start-2'
+                  )}
+                >
+                  Este capítulo ainda não tem direção de entonação.{' '}
+                  <button
+                    type="button"
+                    onClick={() => setTocOpen(true)}
+                    className="font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                  >
+                    Dirigir pelo índice
+                  </button>
+                </p>
               </div>
-            );
-          })}
-        </div>
-      </article>
+            )}
+          </article>
+
+          <footer className="mt-10 text-center text-xs text-[var(--muted)] tabular-nums">
+            {parsedTitle.numeral ? `${parsedTitle.numeral} · ` : ''}
+            {formatMinutes(remainingMin)} restantes no capítulo
+          </footer>
+        </main>
+      )}
+
+      {/* Chapters TOC Sheet */}
+      <Sheet open={tocOpen} onOpenChange={setTocOpen}>
+        <SheetContent aria-label="Capítulos">
+          <div className="flex items-start gap-3 px-5 pt-3 sm:pt-5 pb-4">
+            <div className="w-10 shrink-0">
+              <BookCover book={book} thumb />
+            </div>
+            <div className="min-w-0 flex-1">
+              <SheetTitle className="font-editorial text-[17px] leading-snug line-clamp-2">
+                {book.title}
+              </SheetTitle>
+              <SheetDescription className="mt-0.5 truncate text-[13px] text-[var(--muted)]">
+                {book.author}
+              </SheetDescription>
+            </div>
+            <SheetClose
+              aria-label="Fechar"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--fill)] text-[var(--muted)] hover:bg-[var(--fill-strong)] hover:text-[var(--fg)] transition-colors cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </SheetClose>
+          </div>
+
+          <div className="border-b border-[var(--line)] px-5 pb-4 space-y-2">
+            <Button
+              id="toc-direct-chapter"
+              variant="secondary"
+              className="w-full"
+              disabled={directingChapter || !activeChapter}
+              onClick={onDirectCurrentChapter}
+            >
+              {directingChapter && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              <span>
+                {directingChapter
+                  ? 'Lendo falas e pausas…'
+                  : activeChapter?.directed
+                    ? 'Refazer direção deste capítulo'
+                    : 'Dirigir entonação deste capítulo'}
+              </span>
+            </Button>
+            <Button
+              id="toc-export-audiobook"
+              variant="ghost"
+              size="sm"
+              className="w-full text-[var(--muted)]"
+              onClick={() => {
+                setTocOpen(false);
+                onOpenExport();
+              }}
+            >
+              Exportar audiolivro
+            </Button>
+            <p className="text-xs leading-relaxed text-[var(--muted)]">
+              A direção identifica quem fala, pausas e o tom de cada trecho. As notas aparecem junto
+              ao texto.
+            </p>
+          </div>
+
+          <ol className="flex-1 overflow-y-auto thin-scroll px-2 py-2 space-y-0.5">
+            {chapters.map((ch) => {
+              const isCurrent = ch.index === player.chapterIndex;
+              return (
+                <li key={ch.id}>
+                  <button
+                    type="button"
+                    aria-current={isCurrent ? 'true' : undefined}
+                    onClick={() => {
+                      player.selectChapter(ch.index);
+                      setTocOpen(false);
+                    }}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] transition-colors hover:bg-[var(--fill)] cursor-pointer',
+                      isCurrent && 'font-semibold text-[var(--accent)]'
+                    )}
+                  >
+                    <span className="truncate">{ch.title}</span>
+                    <span
+                      className={cn(
+                        'shrink-0 text-xs font-normal',
+                        isCurrent ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                      )}
+                    >
+                      {isCurrent ? 'lendo' : ch.directed ? 'dirigido' : ''}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

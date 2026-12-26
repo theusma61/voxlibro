@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { CheckCircle2, Download, FileAudio, X } from 'lucide-react';
 import type { BookRecord, ChapterRecord } from '../../shared/domain/book';
 import type { LocalSecretCredentials, UserAiSettings } from '../../shared/domain/settings';
 import {
@@ -14,8 +13,19 @@ import {
   type ExportAudioClip,
 } from '../audio/wav-compiler';
 import { synthesizeSegmentAudio } from '../services/api-client';
+import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
 
 interface ExportModalProps {
+  open: boolean;
   book: BookRecord;
   chapters: ChapterRecord[];
   settings: UserAiSettings;
@@ -25,6 +35,7 @@ interface ExportModalProps {
 }
 
 export function ExportModal({
+  open,
   book,
   chapters,
   settings,
@@ -65,7 +76,7 @@ export function ExportModal({
   const startExport = async () => {
     if (!canExportWithAi) {
       setError(
-        'Para exportar um arquivo de audiolivro, selecione Edge Neural (gratuito), Gemini TTS (com chave da API) ou um servidor TTS compatível em Configurações.'
+        'Para exportar um arquivo de audiolivro, selecione um provedor de voz em Vozes e narração.'
       );
       return;
     }
@@ -144,7 +155,7 @@ export function ExportModal({
       setProgress({
         done: totalSegments,
         total: totalSegments,
-        label: 'Unificando capítulos em audiolivro WAV...',
+        label: 'Unificando capítulos em audiolivro WAV…',
       });
 
       const compiled = await compileAudiobookWav(clips);
@@ -180,52 +191,42 @@ export function ExportModal({
     URL.revokeObjectURL(url);
   };
 
+  const handleClose = () => {
+    abortRef.current?.abort();
+    onClose();
+  };
+
   const pct = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-title">
-      <div className="modal-panel">
-        <div className="modal-header">
-          <h2 id="export-title">Exportar Audiolivro</h2>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon"
-            onClick={() => {
-              abortRef.current?.abort();
-              onClose();
-            }}
-            aria-label="Fechar exportação"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <p style={{ marginTop: 0, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-          Trechos já ouvidos são reaproveitados automaticamente do cache do seu dispositivo para
-          economizar sua cota de IA e acelerar a geração.
-        </p>
+    <Dialog open={open} onOpenChange={(next) => !next && handleClose()}>
+      <DialogContent aria-labelledby="export-title">
+        <DialogHeader>
+          <DialogTitle id="export-title">Exportar audiolivro</DialogTitle>
+          <DialogDescription>
+            Trechos já ouvidos são reaproveitados do cache deste dispositivo para acelerar a
+            geração.
+          </DialogDescription>
+        </DialogHeader>
 
         {error && (
-          <div className="alert-banner alert-danger" role="alert">
-            <span>{error}</span>
+          <div
+            role="alert"
+            className="mb-4 rounded-xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] text-[var(--danger)]"
+          >
+            {error}
           </div>
         )}
 
-        <div className="form-section">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 10,
-            }}
-          >
-            <h3 style={{ margin: 0 }}>Capítulos ({selectedIndices.size}/{chapters.length})</h3>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              style={{ fontSize: '0.78rem', padding: '4px 8px' }}
-              disabled={exporting}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[14px] font-semibold tabular-nums">
+              Capítulos ({selectedIndices.size}/{chapters.length})
+            </h3>
+            <Button
+              variant="link"
+              size="sm"
+              disabled={exporting || chapters.length === 0}
               onClick={() =>
                 setSelectedIndices(
                   selectedIndices.size === chapters.length
@@ -235,128 +236,91 @@ export function ExportModal({
               }
             >
               {selectedIndices.size === chapters.length ? 'Desmarcar todos' : 'Selecionar todos'}
-            </button>
+            </Button>
           </div>
 
-          <div
-            style={{
-              maxHeight: 220,
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-              padding: 8,
-              background: 'var(--bg-page)',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border)',
-            }}
-          >
-            {chapters.map((ch) => (
-              <label
-                key={ch.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  fontSize: '0.86rem',
-                  cursor: 'pointer',
-                  padding: '4px 6px',
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                  <input
-                    type="checkbox"
-                    disabled={exporting}
-                    checked={selectedIndices.has(ch.index)}
-                    onChange={() => toggleChapter(ch.index)}
-                    style={{ accentColor: 'var(--accent)' }}
-                  />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {ch.title}
+          <div className="max-h-[240px] overflow-y-auto thin-scroll rounded-xl border border-[var(--line)] bg-[var(--bg)] p-2 space-y-1">
+            {chapters.length === 0 ? (
+              <p className="px-2 py-4 text-center text-sm text-[var(--muted)]">
+                Carregando capítulos…
+              </p>
+            ) : (
+              chapters.map((ch) => (
+                <label
+                  key={ch.id}
+                  className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm hover:bg-[var(--fill)] cursor-pointer transition-colors"
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Checkbox
+                      disabled={exporting}
+                      checked={selectedIndices.has(ch.index)}
+                      onCheckedChange={() => toggleChapter(ch.index)}
+                    />
+                    <span className="truncate">{ch.title}</span>
                   </span>
-                </span>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', flexShrink: 0 }}>
-                  {ch.segments.length} trechos
-                </span>
-              </label>
-            ))}
+                  <span className="shrink-0 text-xs text-[var(--muted)] tabular-nums">
+                    {ch.segments.length} trechos
+                  </span>
+                </label>
+              ))
+            )}
           </div>
         </div>
 
         {exporting && (
-          <div style={{ marginTop: 14 }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '0.8rem',
-                marginBottom: 6,
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <span>{progress.label}</span>
-              <span>{pct}%</span>
+          <div className="mt-4 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs text-[var(--muted)] tabular-nums">
+              <span className="truncate">{progress.label}</span>
+              <span className="shrink-0">{pct}%</span>
             </div>
-            <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${pct}%` }} />
+            <div className="h-1.5 overflow-hidden rounded-full bg-[var(--fill-strong)]">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200"
+                style={{ width: `${pct}%` }}
+              />
             </div>
           </div>
         )}
 
         {result && (
-          <div className="alert-banner alert-success" style={{ flexDirection: 'column', marginTop: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
-              <CheckCircle2 size={18} />
-              <span>
-                Audiolivro pronto ({formatTimestamp(result.durationSeconds)})!
-              </span>
+          <div className="mt-4 space-y-3 rounded-xl bg-[var(--success-soft)] p-3.5 text-[var(--success)]">
+            <div className="text-sm font-semibold tabular-nums">
+              Audiolivro pronto ({formatTimestamp(result.durationSeconds)})
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 8 }}>
-              <a
-                href={result.audioUrl}
-                download={result.fileName}
-                className="btn btn-primary"
-                style={{ textDecoration: 'none' }}
-              >
-                <Download size={16} />
-                <span>Baixar Áudio (.wav)</span>
-              </a>
-              <button type="button" className="btn btn-secondary" onClick={downloadCueFile}>
-                <FileAudio size={16} />
-                <span>Baixar Índice de Capítulos (.txt)</span>
-              </button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild>
+                <a href={result.audioUrl} download={result.fileName}>
+                  Baixar áudio (.wav)
+                </a>
+              </Button>
+              <Button variant="secondary" onClick={downloadCueFile}>
+                Baixar índice (.txt)
+              </Button>
             </div>
           </div>
         )}
 
-        <div className="modal-footer">
+        <DialogFooter>
           {exporting ? (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => abortRef.current?.abort()}
-            >
+            <Button variant="secondary" onClick={() => abortRef.current?.abort()}>
               Cancelar geração
-            </button>
+            </Button>
           ) : (
             <>
-              <button type="button" className="btn btn-ghost" onClick={onClose}>
+              <Button variant="secondary" onClick={handleClose}>
                 Fechar
-              </button>
-              <button
+              </Button>
+              <Button
                 id="export-start-btn"
-                type="button"
-                className="btn btn-primary"
+                disabled={chapters.length === 0}
                 onClick={() => void startExport()}
               >
-                <Download size={16} />
-                <span>Gerar Audiolivro</span>
-              </button>
+                Gerar audiolivro
+              </Button>
             </>
           )}
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

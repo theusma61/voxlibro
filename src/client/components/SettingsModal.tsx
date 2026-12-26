@@ -1,14 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  CheckCircle2,
-  KeyRound,
-  Loader2,
-  RefreshCw,
-  Server,
-  Sparkles,
-  Volume2,
-  X,
-} from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import {
   DEFAULT_EDGE_SECONDARY_VOICE,
   DEFAULT_EDGE_VOICE,
@@ -21,9 +12,22 @@ import {
   type LocalSecretCredentials,
   type UserAiSettings,
 } from '../../shared/domain/settings';
+import { cn } from '@/lib/utils';
 import { fetchAvailableGeminiModels, testAiProvider } from '../services/api-client';
+import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
+import { FieldLabel, Input, NativeSelect, Textarea } from './ui/input';
+import { Switch } from './ui/switch';
 
 interface SettingsModalProps {
+  open: boolean;
   settings: UserAiSettings;
   credentials: LocalSecretCredentials;
   hasServerGeminiKey: boolean;
@@ -36,6 +40,7 @@ const EDGE_VOICE_IDS = new Set(EDGE_NEURAL_VOICES.map((v) => v.id));
 const GEMINI_VOICE_IDS = new Set(GEMINI_VOICES.map((v) => v.id));
 
 export function SettingsModal({
+  open,
   settings,
   credentials,
   hasServerGeminiKey,
@@ -137,68 +142,56 @@ export function SettingsModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <div className="modal-panel">
-        <div className="modal-header">
-          <h2 id="settings-title">Vozes, Entonação e Motores de IA</h2>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon"
-            onClick={onClose}
-            aria-label="Fechar configurações"
-          >
-            <X size={20} />
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent aria-labelledby="settings-title">
+        <DialogHeader>
+          <DialogTitle id="settings-title">Vozes e narração</DialogTitle>
+          <DialogDescription>
+            Escolha o motor de voz e o modelo de direção de entonação. Chaves de API ficam salvas
+            somente neste dispositivo.
+          </DialogDescription>
+        </DialogHeader>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void onSave(draft, creds);
           }}
+          className="space-y-6"
         >
-          <div className="form-section">
-            <h3>
-              <Volume2 size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-              Motor de Voz (Text-to-Speech)
-            </h3>
+          {/* Voice / TTS */}
+          <section className="space-y-3.5">
+            <h3 className="text-[15px] font-semibold">Voz</h3>
 
-            <div className="field">
-              <label htmlFor="tts-provider">Provedor de Narração</label>
-              <select
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="tts-provider">Provedor de narração</FieldLabel>
+              <NativeSelect
                 id="tts-provider"
                 value={draft.ttsProvider}
                 onChange={(e) =>
                   handleTtsProviderChange(e.target.value as UserAiSettings['ttsProvider'])
                 }
               >
-                <option value="edge">
-                  Edge Neural TTS (Gratuito · R$ 0,00 · Vozes PT-BR naturais)
-                </option>
-                <option value="gemini">
-                  Gemini TTS Remoto (Atuação dramática e máxima entonação)
-                </option>
+                <option value="edge">Edge Neural (gratuito, vozes PT-BR naturais)</option>
+                <option value="gemini">Gemini TTS (remoto, maior expressividade)</option>
                 <option value="openai-compatible">
-                  TTS Local / Customizado (VoiceStudio, Kokoro-FastAPI, Orpheus, OpenAI)
+                  TTS local / compatível com OpenAI (Kokoro, Orpheus, VoiceStudio)
                 </option>
-                <option value="browser">Voz do Navegador (Offline do aparelho)</option>
-              </select>
+                <option value="browser">Voz do navegador (offline do aparelho)</option>
+              </NativeSelect>
             </div>
 
             {draft.ttsProvider === 'edge' && (
               <>
-                <div className="alert-banner alert-success" style={{ marginBottom: 14 }}>
-                  <span>
-                    <strong>Modo Gratuito (R$ 0,00 ilimitado):</strong> usa vozes neurais naturais
-                    sem chave de API, com suporte a duas vozes (narrador + diálogos) e exportação
-                    completa de audiolivros.
-                  </span>
-                </div>
+                <p className="rounded-xl bg-[var(--success-soft)] px-3.5 py-2.5 text-[13px] leading-relaxed text-[var(--success)]">
+                  Gratuito e sem chave de API, com duas vozes (narrador e diálogos) e exportação de
+                  audiolivro.
+                </p>
 
-                <div className="form-grid">
-                  <div className="field">
-                    <label htmlFor="edge-voice-primary">Voz Principal (Narrador)</label>
-                    <select
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="edge-voice-primary">Voz do narrador</FieldLabel>
+                    <NativeSelect
                       id="edge-voice-primary"
                       value={
                         EDGE_VOICE_IDS.has(draft.voiceName) ? draft.voiceName : DEFAULT_EDGE_VOICE
@@ -210,12 +203,12 @@ export function SettingsModal({
                           {v.label} — {v.tone}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
 
-                  <div className="field">
-                    <label htmlFor="edge-voice-secondary">Voz Secundária para Diálogos</label>
-                    <select
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="edge-voice-secondary">Voz para diálogos</FieldLabel>
+                    <NativeSelect
                       id="edge-voice-secondary"
                       value={
                         draft.secondaryVoiceName === '' ||
@@ -225,74 +218,57 @@ export function SettingsModal({
                       }
                       onChange={(e) => setDraft({ ...draft, secondaryVoiceName: e.target.value })}
                     >
-                      <option value="">Usar a mesma voz do narrador</option>
+                      <option value="">Mesma voz do narrador</option>
                       {EDGE_NEURAL_VOICES.map((v) => (
                         <option key={v.id} value={v.id}>
                           {v.label} — {v.tone}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                 </div>
               </>
             )}
 
             {(draft.ttsProvider === 'gemini' || draft.llmProvider === 'gemini') && (
-              <div className="field">
-                <label htmlFor="gemini-api-key">
-                  <KeyRound size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                  Sua Chave da API do Gemini (Google AI Studio)
-                </label>
-                <input
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="gemini-api-key">Chave da API do Gemini</FieldLabel>
+                <Input
                   id="gemini-api-key"
                   type="password"
                   autoComplete="off"
                   placeholder={
                     hasServerGeminiKey
                       ? 'Opcional (servidor já possui chave padrão)'
-                      : 'Cole aqui sua chave AIza...'
+                      : 'Cole sua chave AIza…'
                   }
                   value={creds.geminiApiKey}
                   onChange={(e) => setCreds({ ...creds, geminiApiKey: e.target.value })}
                 />
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    marginTop: 4,
-                  }}
-                >
-                  <span className="field-hint">
-                    Salva apenas neste dispositivo (nunca no banco). Cada usuário usa a própria cota.
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <span className="text-xs text-[var(--muted)]">
+                    Salva apenas neste dispositivo (nunca na nuvem).
                   </span>
-                  <button
+                  <Button
                     id="discover-gemini-models-btn"
-                    type="button"
-                    className="btn btn-ghost"
-                    style={{ fontSize: '0.78rem', padding: '5px 10px' }}
+                    variant="link"
+                    size="sm"
                     disabled={loadingModels}
                     onClick={() => void handleDiscoverGeminiModels()}
                   >
-                    {loadingModels ? (
-                      <Loader2 size={14} className="spinner" />
-                    ) : (
-                      <RefreshCw size={14} />
-                    )}
-                    <span>Carregar modelos da minha chave</span>
-                  </button>
+                    {loadingModels && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                    <span>Carregar modelos da chave</span>
+                  </Button>
                 </div>
               </div>
             )}
 
             {draft.ttsProvider === 'gemini' && (
-              <>
-                <div className="form-grid">
-                  <div className="field">
-                    <label htmlFor="gemini-tts-model">Modelo Gemini TTS</label>
-                    <select
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="gemini-tts-model">Modelo Gemini TTS</FieldLabel>
+                    <NativeSelect
                       id="gemini-tts-model"
                       value={draft.ttsModel}
                       onChange={(e) => setDraft({ ...draft, ttsModel: e.target.value })}
@@ -302,12 +278,12 @@ export function SettingsModal({
                           {m.label}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
 
-                  <div className="field">
-                    <label htmlFor="gemini-voice-primary">Voz Principal (Narrador)</label>
-                    <select
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="gemini-voice-primary">Voz do narrador</FieldLabel>
+                    <NativeSelect
                       id="gemini-voice-primary"
                       value={GEMINI_VOICE_IDS.has(draft.voiceName) ? draft.voiceName : 'Aoede'}
                       onChange={(e) => setDraft({ ...draft, voiceName: e.target.value })}
@@ -317,13 +293,13 @@ export function SettingsModal({
                           {v.label} — {v.tone}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                 </div>
 
-                <div className="field">
-                  <label htmlFor="gemini-voice-secondary">Voz Secundária para Diálogos</label>
-                  <select
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="gemini-voice-secondary">Voz para diálogos</FieldLabel>
+                  <NativeSelect
                     id="gemini-voice-secondary"
                     value={
                       draft.secondaryVoiceName === '' ||
@@ -333,53 +309,48 @@ export function SettingsModal({
                     }
                     onChange={(e) => setDraft({ ...draft, secondaryVoiceName: e.target.value })}
                   >
-                    <option value="">Usar a mesma voz do narrador</option>
+                    <option value="">Mesma voz do narrador</option>
                     {GEMINI_VOICES.map((v) => (
                       <option key={v.id} value={v.id}>
                         {v.label} — {v.tone}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
-              </>
+              </div>
             )}
 
             {draft.ttsProvider === 'openai-compatible' && (
-              <>
-                <div className="field">
-                  <label htmlFor="custom-tts-url">
-                    <Server size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                    URL Base do Servidor TTS (OpenAI-compatible /v1)
-                  </label>
-                  <input
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="custom-tts-url">URL base do servidor TTS (/v1)</FieldLabel>
+                  <Input
                     id="custom-tts-url"
                     type="url"
                     placeholder="https://meu-tts.trycloudflare.com/v1"
                     value={draft.customTtsBaseUrl}
                     onChange={(e) => setDraft({ ...draft, customTtsBaseUrl: e.target.value })}
                   />
-                  <span className="field-hint">
-                    Compatível com VoiceStudio, Kokoro-FastAPI, Orpheus-FastAPI ou OpenAI. Para usar
-                    pelo celular na nuvem, exponha seu PC via Cloudflare Tunnel ou Tailscale Funnel.
-                  </span>
+                  <p className="text-xs leading-relaxed text-[var(--muted)]">
+                    Compatível com VoiceStudio, Kokoro-FastAPI, Orpheus-FastAPI ou OpenAI. Para uso
+                    no celular, exponha via Cloudflare Tunnel ou Tailscale Funnel.
+                  </p>
                 </div>
 
-                <div className="form-grid">
-                  <div className="field">
-                    <label htmlFor="custom-tts-model">Modelo</label>
-                    <input
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="custom-tts-model">Modelo</FieldLabel>
+                    <Input
                       id="custom-tts-model"
-                      type="text"
                       value={draft.ttsModel}
                       onChange={(e) => setDraft({ ...draft, ttsModel: e.target.value })}
-                      placeholder="kokoro / omnivoice / gpt-4o-mini-tts"
+                      placeholder="kokoro / gpt-4o-mini-tts"
                     />
                   </div>
-                  <div className="field">
-                    <label htmlFor="custom-tts-voice">Nome da Voz</label>
-                    <input
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="custom-tts-voice">Voz</FieldLabel>
+                    <Input
                       id="custom-tts-voice"
-                      type="text"
                       value={draft.voiceName}
                       onChange={(e) => setDraft({ ...draft, voiceName: e.target.value })}
                       placeholder="pf_dora / Aoede"
@@ -387,9 +358,9 @@ export function SettingsModal({
                   </div>
                 </div>
 
-                <div className="field">
-                  <label htmlFor="custom-tts-key">API Key do Servidor TTS (opcional)</label>
-                  <input
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="custom-tts-key">API key do servidor (opcional)</FieldLabel>
+                  <Input
                     id="custom-tts-key"
                     type="password"
                     autoComplete="off"
@@ -397,54 +368,46 @@ export function SettingsModal({
                     onChange={(e) => setCreds({ ...creds, customTtsApiKey: e.target.value })}
                   />
                 </div>
-              </>
+              </div>
             )}
 
             {draft.ttsProvider !== 'browser' && (
-              <button
-                type="button"
-                className="btn btn-secondary"
+              <Button
+                variant="secondary"
+                size="sm"
                 disabled={testingKind !== null}
                 onClick={() => void handleTest('tts')}
               >
-                {testingKind === 'tts' ? (
-                  <Loader2 size={15} className="spinner" />
-                ) : (
-                  <CheckCircle2 size={15} />
-                )}
-                <span>Testar Voz / Conexão TTS</span>
-              </button>
+                {testingKind === 'tts' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                <span>Testar voz</span>
+              </Button>
             )}
-          </div>
+          </section>
 
-          <div className="form-section">
-            <h3>
-              <Sparkles size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-              Diretor de Entonação e Diálogos (LLM)
-            </h3>
+          {/* Direction / LLM */}
+          <section className="space-y-3.5 border-t border-[var(--line)] pt-5">
+            <h3 className="text-[15px] font-semibold">Direção de entonação</h3>
 
-            <div className="toggle-row">
-              <div>
-                <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>
-                  Direção inteligente de emoção e pausas
-                </div>
-                <div className="field-hint">
-                  Identifica falas de personagens e orienta a prosódia de cada trecho antes da voz.
-                </div>
+            <div className="flex items-center justify-between gap-4 rounded-xl bg-[var(--fill)] px-3.5 py-3">
+              <div className="min-w-0">
+                <label htmlFor="toggle-ai-direction" className="text-sm font-medium cursor-pointer">
+                  Análise de diálogos e pausas
+                </label>
+                <p className="mt-0.5 text-xs leading-relaxed text-[var(--muted)]">
+                  Identifica falas de personagens e orienta a prosódia antes da leitura.
+                </p>
               </div>
-              <input
+              <Switch
                 id="toggle-ai-direction"
-                type="checkbox"
                 checked={draft.enableDirection}
-                onChange={(e) => setDraft({ ...draft, enableDirection: e.target.checked })}
-                style={{ width: 20, height: 20, accentColor: 'var(--accent)' }}
+                onCheckedChange={(checked) => setDraft({ ...draft, enableDirection: checked })}
               />
             </div>
 
-            <div className="form-grid">
-              <div className="field">
-                <label htmlFor="llm-provider">Motor do Diretor</label>
-                <select
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="llm-provider">Motor do diretor</FieldLabel>
+                <NativeSelect
                   id="llm-provider"
                   value={draft.llmProvider}
                   onChange={(e) =>
@@ -456,16 +419,16 @@ export function SettingsModal({
                     })
                   }
                 >
-                  <option value="gemini">Gemini (Remoto)</option>
-                  <option value="ollama">Ollama (Local / Túnel)</option>
+                  <option value="gemini">Gemini (remoto)</option>
+                  <option value="ollama">Ollama (local / túnel)</option>
                   <option value="none">Desativado</option>
-                </select>
+                </NativeSelect>
               </div>
 
               {draft.llmProvider === 'gemini' && (
-                <div className="field">
-                  <label htmlFor="gemini-llm-model">Modelo Gemini</label>
-                  <select
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="gemini-llm-model">Modelo Gemini</FieldLabel>
+                  <NativeSelect
                     id="gemini-llm-model"
                     value={draft.llmModel}
                     onChange={(e) => setDraft({ ...draft, llmModel: e.target.value })}
@@ -475,44 +438,42 @@ export function SettingsModal({
                         {m.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               )}
 
               {draft.llmProvider === 'ollama' && (
-                <div className="field">
-                  <label htmlFor="ollama-model">Modelo Ollama</label>
-                  <input
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="ollama-model">Modelo Ollama</FieldLabel>
+                  <Input
                     id="ollama-model"
-                    type="text"
                     value={draft.llmModel}
                     onChange={(e) => setDraft({ ...draft, llmModel: e.target.value })}
-                    placeholder="llama3.2 / qwen2.5:7b / gemma3"
+                    placeholder="llama3.2 / qwen2.5:7b"
                   />
                 </div>
               )}
             </div>
 
             {draft.llmProvider === 'ollama' && (
-              <div className="field">
-                <label htmlFor="ollama-base-url">URL do Servidor Ollama</label>
-                <input
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="ollama-base-url">URL do servidor Ollama</FieldLabel>
+                <Input
                   id="ollama-base-url"
                   type="url"
                   value={draft.ollamaBaseUrl}
                   onChange={(e) => setDraft({ ...draft, ollamaBaseUrl: e.target.value })}
                   placeholder="https://meu-ollama.trycloudflare.com"
                 />
-                <span className="field-hint">
-                  Para o app hospedado alcançar seu Ollama local, exponha a porta 11434 via
-                  Cloudflare Tunnel ou Tailscale Funnel.
-                </span>
+                <p className="text-xs leading-relaxed text-[var(--muted)]">
+                  Exponha a porta 11434 via Cloudflare Tunnel ou Tailscale Funnel para uso remoto.
+                </p>
               </div>
             )}
 
-            <div className="field">
-              <label htmlFor="narration-style">Estilo Global de Narração</label>
-              <textarea
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="narration-style">Estilo global de narração</FieldLabel>
+              <Textarea
                 id="narration-style"
                 rows={2}
                 maxLength={240}
@@ -522,47 +483,43 @@ export function SettingsModal({
             </div>
 
             {draft.llmProvider !== 'none' && (
-              <button
-                type="button"
-                className="btn btn-secondary"
+              <Button
+                variant="secondary"
+                size="sm"
                 disabled={testingKind !== null}
                 onClick={() => void handleTest('llm')}
               >
-                {testingKind === 'llm' ? (
-                  <Loader2 size={15} className="spinner" />
-                ) : (
-                  <CheckCircle2 size={15} />
-                )}
-                <span>Testar Conexão do Diretor</span>
-              </button>
+                {testingKind === 'llm' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                <span>Testar diretor</span>
+              </Button>
             )}
-          </div>
+          </section>
 
           {testResult && (
             <div
-              className={`alert-banner ${testResult.ok ? 'alert-success' : 'alert-danger'}`}
               role="status"
+              className={cn(
+                'rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed',
+                testResult.ok
+                  ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                  : 'bg-[var(--danger-soft)] text-[var(--danger)]'
+              )}
             >
-              <span>{testResult.detail}</span>
+              {testResult.detail}
             </div>
           )}
 
-          <div className="modal-footer">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <DialogFooter>
+            <Button variant="secondary" onClick={onClose}>
               Cancelar
-            </button>
-            <button
-              id="settings-save-btn"
-              type="submit"
-              className="btn btn-primary"
-              disabled={saving}
-            >
-              {saving ? <Loader2 size={16} className="spinner" /> : null}
-              <span>{saving ? 'Salvando...' : 'Salvar Configurações'}</span>
-            </button>
-          </div>
+            </Button>
+            <Button id="settings-save-btn" type="submit" disabled={saving}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              <span>{saving ? 'Salvando…' : 'Salvar'}</span>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

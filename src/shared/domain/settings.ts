@@ -162,7 +162,7 @@ export function createDefaultSettings(ownerId = ''): UserAiSettings {
     narrationStyle:
       'Narração de audiolivro literário em português brasileiro natural, com pausas dramáticas sutis, respiração realista e variação orgânica de entonação em diálogos.',
     theme: 'paper',
-    fontSize: 19,
+    fontSize: 20,
     playbackRate: 1.0,
     updatedAt: new Date().toISOString(),
   };

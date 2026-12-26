@@ -1,0 +1,323 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #ffffff;
+  --fg: #1d1d1f;
+  --muted: #6e6e73;
+  --surface: #ffffff;
+  --line: rgba(0, 0, 0, 0.1);
+  --line-strong: rgba(0, 0, 0, 0.22);
+  --fill: rgba(0, 0, 0, 0.05);
+  --fill-strong: rgba(0, 0, 0, 0.09);
+  --accent: #b8502c;
+  --accent-hover: #9e4122;
+  --accent-fg: #ffffff;
+  --danger: #c9342b;
+  --danger-soft: rgba(201, 52, 43, 0.11);
+  --success: #256b48;
+  --success-soft: rgba(37, 107, 72, 0.11);
+  --warning: #9a5b10;
+  --warning-soft: rgba(154, 91, 16, 0.11);
+  --seg-active: #ffffff;
+
+  --font-serif: 'New York', 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Plus Jakarta Sans', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    transition: background-color 240ms ease, color 240ms ease;
+    overflow-x: hidden;
+  }
+
+  #root {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+/* Typographic book covers (Apple Books editorial style).
+   IMPORTANT: container uses percentage padding (never cqw on itself!).
+   Inner children safely use cqw against the inline-size container. */
+.book-cover {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  background: var(--cover-bg);
+  color: var(--cover-fg);
+  border-radius: 3px 6px 6px 3px;
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  padding: 11% 10%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), 0 10px 20px -10px rgba(0, 0, 0, 0.36);
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  text-align: left;
+}
+
+.book-cover::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 5%;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.22),
+    rgba(255, 255, 255, 0.12) 55%,
+    rgba(0, 0, 0, 0)
+  );
+  pointer-events: none;
+}
+
+.group:hover .book-cover,
+.cover-trigger:hover .book-cover {
+  transform: translateY(-3px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 18px 28px -14px rgba(0, 0, 0, 0.44);
+}
+
+.book-cover-title {
+  font-family: var(--font-serif);
+  font-size: 14cqw;
+  line-height: 1.05;
+  letter-spacing: -0.012em;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+
+.book-cover.cv-long .book-cover-title {
+  font-size: 10.5cqw;
+}
+
+.book-cover.cv-vlong .book-cover-title {
+  font-size: 8.2cqw;
+  -webkit-line-clamp: 9;
+}
+
+.book-cover-author {
+  font-family: var(--font-sans);
+  font-size: 6.6cqw;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  opacity: 0.84;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.book-cover.cv-band .book-cover-title {
+  margin-top: 6cqw;
+}
+
+.book-cover-stripe {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 13%;
+  height: 5.5%;
+  background: var(--cover-fg);
+  opacity: 0.9;
+}
+
+.book-cover.cv-classic {
+  align-items: center;
+  text-align: center;
+  justify-content: safe center;
+  gap: 4cqw;
+}
+
+.book-cover.cv-classic .book-cover-title {
+  -webkit-line-clamp: 4;
+  flex-shrink: 0;
+}
+
+.book-cover.cv-classic.cv-long .book-cover-orn {
+  display: none;
+}
+
+.book-cover-frame {
+  position: absolute;
+  inset: 6cqw;
+  border: 1px solid var(--cover-fg);
+  opacity: 0.45;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.book-cover-orn {
+  font-size: 8.5cqw;
+  opacity: 0.72;
+  line-height: 1;
+}
+
+.book-cover.cv-modern {
+  justify-content: space-between;
+}
+
+.book-cover.cv-modern .book-cover-title {
+  font-size: 16cqw;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.book-cover.cv-modern.cv-long .book-cover-title {
+  font-size: 11cqw;
+}
+
+.book-cover.cv-doc {
+  gap: 6cqw;
+}
+
+.book-cover.cv-doc::after {
+  content: '';
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 11%;
+  height: 28%;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.13) 0 1.4px,
+    transparent 1.4px 6px
+  );
+  pointer-events: none;
+}
+
+.book-cover-tag {
+  font-family: var(--font-mono);
+  font-size: 6.5cqw;
+  font-weight: 600;
+  line-height: 1;
+  align-self: flex-start;
+  padding: 2.5cqw 3.8cqw;
+  border-radius: 2.5cqw;
+  background: #b8502c;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+
+.book-cover.cv-doc .book-cover-title {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 10cqw;
+  letter-spacing: -0.01em;
+  -webkit-line-clamp: 5;
+}
+
+.book-cover.cv-thumb {
+  padding: 0;
+  border-radius: 2px 4px 4px 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+}
+
+/* Uploading shimmer skeleton */
+.cover-skeleton {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  border-radius: 4px 6px 6px 4px;
+  background: var(--fill);
+  position: relative;
+  overflow: hidden;
+}
+
+.cover-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--fg) 8%, transparent),
+    transparent
+  );
+  animation: cover-shimmer 1.3s infinite;
+}
+
+@keyframes cover-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Glass floating mini-player surface */
+.glass-pill {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+}
+
+/* Editorial reader highlights */
+.reader-seg-bg[aria-current='true'] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.reader-seg-bg[aria-current='false']:hover,
+.reader-seg-underline:hover {
+  background: var(--fill);
+}
+
+.reader-seg-underline[aria-current='true'] .seg-text {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.reader-seg-focus[aria-current='false'] {
+  opacity: 0.38;
+}
+
+.reader-seg-focus[aria-current='false']:hover {
+  opacity: 0.72;
+}
+
+.reader-seg-focus[aria-current='true'] {
+  opacity: 1;
+}
+
+/* Thin scrollbar styling */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}

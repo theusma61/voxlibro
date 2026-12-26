@@ -1,20 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import type { BookRecord, ChapterRecord } from '../shared/domain/book';
 import { SAMPLE_BOOK, SAMPLE_BOOK_ID, SAMPLE_CHAPTERS } from '../shared/domain/sample-book';
 import {
   createDefaultSettings,
   type LocalSecretCredentials,
-  type ReaderTheme,
   type UserAiSettings,
 } from '../shared/domain/settings';
 import { clearBookAudioCache } from './audio/audio-cache';
 import { AudioPlayerBar } from './components/AudioPlayerBar';
 import { ExportModal } from './components/ExportModal';
 import { LibraryView } from './components/LibraryView';
-import { Navbar } from './components/Navbar';
+import { PlayerSheet, type SleepTimerMode } from './components/PlayerSheet';
 import { ReaderView } from './components/ReaderView';
 import { SettingsModal } from './components/SettingsModal';
+import { Button } from './components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './components/ui/dialog';
 import {
   deleteUserBook,
   loadBookChapters,
@@ -33,31 +41,70 @@ import {
   requestNarrationDirection,
 } from './services/api-client';
 import { loadDeviceCredentials, saveDeviceCredentials } from './services/credentials-store';
+import {
+  applyRootPalette,
+  clampFontSize,
+  loadReaderPreferences,
+  mapAppleThemeToFirestoreTheme,
+  saveReaderPreferences,
+  type ReaderPreferences,
+} from './services/reader-preferences-store';
+
+const TIMER_SEQUENCE: readonly SleepTimerMode[] = ['off', '15m', '30m', 'chapter'];
 
 export function App() {
   const authState = useAuth();
   const [books, setBooks] = useState<BookRecord[]>([]);
   const [activeBook, setActiveBook] = useState<BookRecord | null>(null);
   const [activeChapters, setActiveChapters] = useState<ChapterRecord[]>([]);
+  const [view, setView] = useState<'library' | 'reader'>('library');
+
   const [settings, setSettings] = useState<UserAiSettings>(() => createDefaultSettings());
+  const [prefs, setPrefs] = useState<ReaderPreferences>(() => loadReaderPreferences());
   const [credentials, setCredentials] = useState<LocalSecretCredentials>(() =>
     loadDeviceCredentials()
   );
   const [hasServerGeminiKey, setHasServerGeminiKey] = useState(false);
 
   const [uploading, setUploading] = useState(false);
+  const [uploadingFileName, setUploadingFileName] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [directingChapter, setDirectingChapter] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
-  const [banner, setBanner] = useState<{ kind: 'info' | 'danger' | 'success'; text: string } | null>(
-    null
-  );
+  const [showPlayerSheet, setShowPlayerSheet] = useState(false);
+  const [pendingDeleteBook, setPendingDeleteBook] = useState<BookRecord | null>(null);
 
-  // Sync visual theme onto document root
+  const [alertError, setAlertError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const [sleepTimerMode, setSleepTimerMode] = useState<SleepTimerMode>('off');
+  const [sleepTimerEndsAt, setSleepTimerEndsAt] = useState<number | null>(null);
+  const [sleepTimerRemainingSec, setSleepTimerRemainingSec] = useState<number | null>(null);
+  const prevChapterForTimerRef = useRef<number>(0);
+
+  const showToast = useCallback((message: string) => {
+    setToastMessage(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2800);
+  }, []);
+
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', settings.theme);
-  }, [settings.theme]);
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  // Sync Apple Books palette directly onto :root so Radix portals inherit active theme
+  useEffect(() => {
+    applyRootPalette(view, prefs);
+  }, [view, prefs]);
 
   // Check if server provides a default Gemini key
   useEffect(() => {
@@ -78,11 +125,18 @@ export function App() {
     const unsubscribe = subscribeUserBooks(
       uid,
       (userBooks) => setBooks(userBooks),
-      (err) => setBanner({ kind: 'danger', text: `Erro ao sincronizar biblioteca: ${err.message}` })
+      (err) => setAlertError(`Erro ao sincronizar biblioteca: ${err.message}`)
     );
 
     void loadUserSettings(uid)
-      .then((loaded) => setSettings(loaded))
+      .then((loaded) => {
+        setSettings(loaded);
+        setPrefs((prev) => {
+          const next = { ...prev, fontSize: clampFontSize(loaded.fontSize) };
+          saveReaderPreferences(next);
+          return next;
+        });
+      })
       .catch(() => undefined);
 
     return () => unsubscribe();
@@ -109,18 +163,108 @@ export function App() {
     onProgressChange: handleProgressChange,
   });
 
-  const handleOpenBook = useCallback(
-    async (book: BookRecord) => {
-      setBanner(null);
+  // Working Sleep Timer (countdown + end-of-chapter)
+  useEffect(() => {
+    if (sleepTimerMode !== '15m' && sleepTimerMode !== '30m') {
+      setSleepTimerEndsAt(null);
+      setSleepTimerRemainingSec(null);
+      return;
+    }
+    if (!sleepTimerEndsAt) return;
+
+    const tick = () => {
+      const remaining = Math.max(0, Math.round((sleepTimerEndsAt - Date.now()) / 1000));
+      setSleepTimerRemainingSec(remaining);
+      if (remaining <= 0) {
+        player.stop();
+        setSleepTimerMode('off');
+        setSleepTimerEndsAt(null);
+        setSleepTimerRemainingSec(null);
+        showToast('Timer encerrado');
+      }
+    };
+
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [player, showToast, sleepTimerEndsAt, sleepTimerMode]);
+
+  useEffect(() => {
+    if (sleepTimerMode === 'chapter') {
+      if (player.chapterIndex > prevChapterForTimerRef.current && player.status === 'playing') {
+        player.stop();
+        setSleepTimerMode('off');
+        showToast('Timer encerrado ao fim do capítulo');
+      }
+    }
+    prevChapterForTimerRef.current = player.chapterIndex;
+  }, [player, showToast, sleepTimerMode]);
+
+  const handleCycleSleepTimer = useCallback(() => {
+    const idx = TIMER_SEQUENCE.indexOf(sleepTimerMode);
+    const nextMode = TIMER_SEQUENCE[(idx + 1) % TIMER_SEQUENCE.length];
+    setSleepTimerMode(nextMode);
+    if (nextMode === '15m') {
+      setSleepTimerEndsAt(Date.now() + 15 * 60 * 1000);
+      showToast('Timer: 15 min');
+    } else if (nextMode === '30m') {
+      setSleepTimerEndsAt(Date.now() + 30 * 60 * 1000);
+      showToast('Timer: 30 min');
+    } else if (nextMode === 'chapter') {
+      prevChapterForTimerRef.current = player.chapterIndex;
+      setSleepTimerEndsAt(null);
+      showToast('Timer: fim do capítulo');
+    } else {
+      setSleepTimerEndsAt(null);
+      showToast('Timer desligado');
+    }
+  }, [player.chapterIndex, showToast, sleepTimerMode]);
+
+  const handleUpdatePrefs = useCallback(
+    (patch: Partial<ReaderPreferences>) => {
+      setPrefs((prev) => {
+        const next: ReaderPreferences = {
+          ...prev,
+          ...patch,
+          fontSize: patch.fontSize !== undefined ? clampFontSize(patch.fontSize) : prev.fontSize,
+        };
+        saveReaderPreferences(next);
+
+        if (patch.fontSize !== undefined || patch.readerTheme !== undefined) {
+          const syncedSettings: UserAiSettings = {
+            ...settings,
+            fontSize: next.fontSize,
+            theme: mapAppleThemeToFirestoreTheme(next.readerTheme),
+          };
+          setSettings(syncedSettings);
+          if (authState.user) {
+            void saveUserSettings(authState.user.uid, syncedSettings).catch(() => undefined);
+          }
+        }
+        return next;
+      });
+    },
+    [authState.user, settings]
+  );
+
+  const loadBookIntoSession = useCallback(
+    async (book: BookRecord): Promise<boolean> => {
+      setAlertError(null);
       if (book.id === SAMPLE_BOOK_ID) {
-        setActiveBook(SAMPLE_BOOK);
-        setActiveChapters(SAMPLE_CHAPTERS);
-        return;
+        if (activeBook?.id !== SAMPLE_BOOK_ID) {
+          setActiveBook(SAMPLE_BOOK);
+          setActiveChapters(SAMPLE_CHAPTERS);
+        }
+        return true;
       }
 
       if (!authState.user) {
-        setBanner({ kind: 'info', text: 'Entre com sua conta Google para abrir livros salvos.' });
-        return;
+        setAlertError('Entre com sua conta Google para abrir livros salvos.');
+        return false;
+      }
+
+      if (activeBook?.id === book.id && activeChapters.length > 0) {
+        return true;
       }
 
       setActiveBook(book);
@@ -128,19 +272,50 @@ export function App() {
       try {
         const chapters = await loadBookChapters(authState.user.uid, book.id);
         setActiveChapters(chapters);
+        return true;
       } catch (err) {
-        setBanner({
-          kind: 'danger',
-          text: err instanceof Error ? err.message : 'Erro ao carregar capítulos do livro.',
-        });
+        setAlertError(
+          err instanceof Error ? err.message : 'Erro ao carregar capítulos do livro.'
+        );
+        return false;
       }
     },
-    [authState.user]
+    [activeBook?.id, activeChapters.length, authState.user]
+  );
+
+  const handleOpenBook = useCallback(
+    async (book: BookRecord) => {
+      const ok = await loadBookIntoSession(book);
+      if (ok) setView('reader');
+    },
+    [loadBookIntoSession]
+  );
+
+  const handleResumeBook = useCallback(
+    async (book: BookRecord) => {
+      if (activeBook?.id === book.id) {
+        player.togglePlayPause();
+        return;
+      }
+      const ok = await loadBookIntoSession(book);
+      if (ok) {
+        setView('reader');
+      }
+    },
+    [activeBook?.id, loadBookIntoSession, player]
+  );
+
+  const handleExportBook = useCallback(
+    async (book: BookRecord) => {
+      const ok = await loadBookIntoSession(book);
+      if (ok) setShowExport(true);
+    },
+    [loadBookIntoSession]
   );
 
   const handleUploadFile = useCallback(
     async (file: File) => {
-      setBanner(null);
+      setAlertError(null);
       let currentUser = authState.user;
       if (!currentUser) {
         currentUser = await authState.signIn();
@@ -148,50 +323,46 @@ export function App() {
       }
 
       setUploading(true);
+      setUploadingFileName(file.name);
       try {
         const parsed = await parseUploadedDocument(file, 'pt-BR');
         const savedBook = await saveParsedBook(currentUser.uid, parsed);
         const chapters = await loadBookChapters(currentUser.uid, savedBook.id);
         setActiveBook(savedBook);
         setActiveChapters(chapters);
-        setBanner({
-          kind: 'success',
-          text: `"${savedBook.title}" importado com ${savedBook.chapterCount} capítulo(s) pronto para narração!`,
-        });
+        setView('reader');
+        showToast(`“${savedBook.title}” adicionado · ${savedBook.chapterCount} cap.`);
       } catch (err) {
-        setBanner({
-          kind: 'danger',
-          text: err instanceof Error ? err.message : 'Não foi possível importar este arquivo.',
-        });
+        setAlertError(
+          err instanceof Error ? err.message : 'Não foi possível importar este arquivo.'
+        );
       } finally {
         setUploading(false);
+        setUploadingFileName(null);
       }
     },
-    [authState]
+    [authState, showToast]
   );
 
-  const handleDeleteBook = useCallback(
-    async (book: BookRecord) => {
-      if (!authState.user || book.id === SAMPLE_BOOK_ID) return;
-      if (!window.confirm(`Remover "${book.title}" da sua biblioteca?`)) return;
+  const handleConfirmDeleteBook = useCallback(async () => {
+    const book = pendingDeleteBook;
+    setPendingDeleteBook(null);
+    if (!book || !authState.user || book.id === SAMPLE_BOOK_ID) return;
 
-      try {
-        await deleteUserBook(authState.user.uid, book.id);
-        await clearBookAudioCache(book.id);
-        if (activeBook?.id === book.id) {
-          player.stop();
-          setActiveBook(null);
-          setActiveChapters([]);
-        }
-      } catch (err) {
-        setBanner({
-          kind: 'danger',
-          text: err instanceof Error ? err.message : 'Erro ao remover o livro.',
-        });
+    try {
+      await deleteUserBook(authState.user.uid, book.id);
+      await clearBookAudioCache(book.id);
+      if (activeBook?.id === book.id) {
+        player.stop();
+        setActiveBook(null);
+        setActiveChapters([]);
+        setView('library');
       }
-    },
-    [activeBook?.id, authState.user, player]
-  );
+      showToast(`“${book.title}” removido`);
+    } catch (err) {
+      setAlertError(err instanceof Error ? err.message : 'Erro ao remover o livro.');
+    }
+  }, [activeBook?.id, authState.user, pendingDeleteBook, player, showToast]);
 
   const handleSaveSettings = useCallback(
     async (nextSettings: UserAiSettings, nextCreds: LocalSecretCredentials) => {
@@ -204,10 +375,7 @@ export function App() {
         currentUser = await authState.signIn();
         if (!currentUser) {
           setShowSettings(false);
-          setBanner({
-            kind: 'info',
-            text: 'Chave aplicada localmente. Entre com sua conta Google para sincronizar suas preferências entre dispositivos.',
-          });
+          showToast('Chave salva neste dispositivo');
           return;
         }
       }
@@ -217,28 +385,16 @@ export function App() {
         const persisted = await saveUserSettings(currentUser.uid, nextSettings);
         setSettings(persisted);
         setShowSettings(false);
-        setBanner({ kind: 'success', text: 'Configurações de voz e IA salvas com sucesso.' });
+        showToast('Vozes e narração salvas');
       } catch (err) {
-        setBanner({
-          kind: 'danger',
-          text: err instanceof Error ? err.message : 'Não foi possível salvar configurações.',
-        });
+        setAlertError(
+          err instanceof Error ? err.message : 'Não foi possível salvar configurações.'
+        );
       } finally {
         setSavingSettings(false);
       }
     },
-    [authState]
-  );
-
-  const handleQuickPreference = useCallback(
-    (patch: Partial<Pick<UserAiSettings, 'theme' | 'fontSize'>>) => {
-      const updated = { ...settings, ...patch };
-      setSettings(updated);
-      if (authState.user) {
-        void saveUserSettings(authState.user.uid, updated).catch(() => undefined);
-      }
-    },
-    [authState.user, settings]
+    [authState, showToast]
   );
 
   const handleDirectCurrentChapter = useCallback(async () => {
@@ -247,16 +403,13 @@ export function App() {
     if (!chapter) return;
 
     if (settings.llmProvider === 'none') {
-      setBanner({
-        kind: 'info',
-        text: 'Ative o Diretor de Entonação (Gemini ou Ollama) em Vozes & IA para analisar diálogos e emoções.',
-      });
+      showToast('Ative um diretor de entonação em Vozes e narração');
       setShowSettings(true);
       return;
     }
 
     setDirectingChapter(true);
-    setBanner(null);
+    setAlertError(null);
 
     try {
       const updatedSegments = [...chapter.segments];
@@ -295,136 +448,148 @@ export function App() {
         await updateChapterDirection(chapter.id, updatedSegments);
       }
 
-      setBanner({
-        kind: 'success',
-        text: `Entonação e diálogos dirigidos para "${chapter.title}" via ${
-          settings.llmProvider === 'ollama' ? 'Ollama' : 'Gemini'
-        }.`,
-      });
+      const cueCount = updatedSegments.filter((s) => s.styleHint || s.speaker === 'dialogue').length;
+      showToast(`${chapter.title} dirigido · ${cueCount} notas`);
     } catch (err) {
-      setBanner({
-        kind: 'danger',
-        text: err instanceof Error ? err.message : 'Erro ao gerar direção de narração.',
-      });
+      setAlertError(
+        err instanceof Error ? err.message : 'Erro ao gerar direção de narração.'
+      );
     } finally {
       setDirectingChapter(false);
     }
-  }, [activeBook, activeChapters, authState.user, credentials, player.chapterIndex, settings]);
+  }, [activeBook, activeChapters, authState.user, credentials, player.chapterIndex, settings, showToast]);
 
-  const effectiveProvider =
-    settings.ttsProvider === 'gemini' && !credentials.geminiApiKey.trim() && !hasServerGeminiKey
-      ? 'browser'
-      : settings.ttsProvider;
+  const showFloatingPlayer = Boolean(activeBook && activeChapters.length > 0);
 
   return (
     <>
-      <Navbar
-        user={authState.user}
-        inReader={Boolean(activeBook)}
-        onGoLibrary={() => {
-          player.stop();
-          setActiveBook(null);
-          setActiveChapters([]);
-        }}
-        onOpenSettings={() => setShowSettings(true)}
-        onSignIn={() => void authState.signIn()}
-        onSignOut={() => void authState.signOut()}
-      />
-
-      <main className="main-shell">
-        {(authState.authNotice || authState.needsStandaloneWindow) && (
-          <div className="alert-banner alert-warning" role="alert">
-            <div>
-              <div>{authState.authNotice || 'Abra o app em uma nova aba para concluir o login com o Google.'}</div>
-              {authState.needsStandaloneWindow && (
-                <a
-                  href={authState.standaloneUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-primary"
-                  style={{ marginTop: 10, textDecoration: 'none' }}
-                >
-                  <ExternalLink size={15} />
-                  <span>Open in Browser to Sign In</span>
-                </a>
-              )}
+      {/* Persistent auth / error alerts */}
+      {(authState.authNotice || authState.needsStandaloneWindow || alertError || player.errorMessage) && (
+        <div className="mx-auto w-full max-w-[1120px] px-5 pt-3 sm:px-10 space-y-2 z-20">
+          {(authState.authNotice || authState.needsStandaloneWindow) && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-3 rounded-2xl bg-[var(--warning-soft)] px-4 py-3 text-sm text-[var(--warning)]"
+            >
+              <div className="space-y-2">
+                <div>
+                  {authState.authNotice ||
+                    'Abra o app em uma nova aba para concluir o login com o Google.'}
+                </div>
+                {authState.needsStandaloneWindow && (
+                  <Button asChild size="sm">
+                    <a href={authState.standaloneUrl} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Open in Browser to Sign In</span>
+                    </a>
+                  </Button>
+                )}
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={authState.clearNotice}
+                aria-label="Fechar aviso"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
             </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon"
-              onClick={authState.clearNotice}
-              aria-label="Fechar aviso"
+          )}
+
+          {alertError && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-3 rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"
             >
-              <X size={16} />
-            </button>
-          </div>
-        )}
+              <span>{alertError}</span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setAlertError(null)}
+                aria-label="Fechar erro"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+          )}
 
-        {banner && (
-          <div className={`alert-banner alert-${banner.kind}`} role="status">
-            <span>{banner.text}</span>
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon"
-              onClick={() => setBanner(null)}
-              aria-label="Fechar notificação"
+          {player.errorMessage && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"
             >
-              <X size={16} />
-            </button>
-          </div>
-        )}
+              <span>{player.errorMessage}</span>
+              <Button variant="secondary" size="sm" onClick={() => setShowSettings(true)}>
+                Vozes e narração
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
-        {player.errorMessage && (
-          <div className="alert-banner alert-danger" role="alert">
-            <span>{player.errorMessage}</span>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setShowSettings(true)}
-            >
-              Ajustar Vozes & IA
-            </button>
-          </div>
-        )}
+      {view === 'reader' && activeBook ? (
+        <ReaderView
+          book={activeBook}
+          chapters={activeChapters}
+          player={player}
+          prefs={prefs}
+          directingChapter={directingChapter}
+          onUpdatePrefs={handleUpdatePrefs}
+          onBackLibrary={() => setView('library')}
+          onDirectCurrentChapter={() => void handleDirectCurrentChapter()}
+          onOpenExport={() => setShowExport(true)}
+        />
+      ) : (
+        <LibraryView
+          books={books}
+          activeBook={activeBook}
+          activeBookPlaying={player.status === 'playing' || player.status === 'loading'}
+          user={authState.user}
+          uploading={uploading}
+          uploadingFileName={uploadingFileName}
+          prefs={prefs}
+          onUpdatePrefs={handleUpdatePrefs}
+          onUploadFile={(file) => void handleUploadFile(file)}
+          onOpenBook={(book) => void handleOpenBook(book)}
+          onResumeBook={(book) => void handleResumeBook(book)}
+          onDeleteBook={(book) => setPendingDeleteBook(book)}
+          onExportBook={(book) => void handleExportBook(book)}
+          onOpenSettings={() => setShowSettings(true)}
+          onSignIn={() => void authState.signIn()}
+          onSignOut={() => void authState.signOut()}
+        />
+      )}
 
-        {activeBook ? (
-          <ReaderView
-            book={activeBook}
-            chapters={activeChapters}
-            player={player}
-            theme={settings.theme}
-            fontSize={settings.fontSize}
-            directingChapter={directingChapter}
-            onChangeTheme={(t: ReaderTheme) => handleQuickPreference({ theme: t })}
-            onChangeFontSize={(size: number) => handleQuickPreference({ fontSize: size })}
-            onDirectCurrentChapter={() => void handleDirectCurrentChapter()}
-            onOpenExport={() => setShowExport(true)}
-          />
-        ) : (
-          <LibraryView
-            books={books}
-            isSignedIn={Boolean(authState.user)}
-            uploading={uploading}
-            onUploadFile={(file) => void handleUploadFile(file)}
-            onOpenBook={(book) => void handleOpenBook(book)}
-            onDeleteBook={(book) => void handleDeleteBook(book)}
-            onOpenSettings={() => setShowSettings(true)}
-          />
-        )}
-      </main>
-
-      {activeBook && (
+      {showFloatingPlayer && activeBook && (
         <AudioPlayerBar
           book={activeBook}
           chapters={activeChapters}
           player={player}
-          activeProvider={effectiveProvider}
+          onOpenSheet={() => setShowPlayerSheet(true)}
+        />
+      )}
+
+      {showFloatingPlayer && activeBook && (
+        <PlayerSheet
+          open={showPlayerSheet}
+          onOpenChange={setShowPlayerSheet}
+          book={activeBook}
+          chapters={activeChapters}
+          player={player}
           activeVoice={settings.voiceName}
+          sleepTimerMode={sleepTimerMode}
+          sleepTimerRemainingSec={sleepTimerRemainingSec}
+          inReader={view === 'reader'}
+          onCycleSleepTimer={handleCycleSleepTimer}
+          onOpenSettings={() => setShowSettings(true)}
+          onOpenExport={() => setShowExport(true)}
+          onGoReader={() => setView('reader')}
         />
       )}
 
       {showSettings && (
         <SettingsModal
+          open={showSettings}
           settings={settings}
           credentials={credentials}
           hasServerGeminiKey={hasServerGeminiKey}
@@ -436,6 +601,7 @@ export function App() {
 
       {showExport && activeBook && (
         <ExportModal
+          open={showExport}
           book={activeBook}
           chapters={activeChapters}
           settings={settings}
@@ -443,6 +609,42 @@ export function App() {
           hasServerGeminiKey={hasServerGeminiKey}
           onClose={() => setShowExport(false)}
         />
+      )}
+
+      {/* Delete confirmation dialog */}
+      <Dialog
+        open={Boolean(pendingDeleteBook)}
+        onOpenChange={(open) => !open && setPendingDeleteBook(null)}
+      >
+        {pendingDeleteBook && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Remover livro?</DialogTitle>
+              <DialogDescription>
+                “{pendingDeleteBook.title}” e o áudio salvo neste dispositivo serão removidos da sua
+                biblioteca.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setPendingDeleteBook(null)}>
+                Cancelar
+              </Button>
+              <Button variant="destructive" onClick={() => void handleConfirmDeleteBook()}>
+                Remover
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {/* Transient toast */}
+      {toastMessage && (
+        <div
+          role="status"
+          className="fixed left-1/2 -translate-x-1/2 bottom-[84px] sm:bottom-[92px] z-50 max-w-[calc(100%-32px)] truncate rounded-full bg-[var(--fg)] px-4 py-2 text-[13px] font-medium text-[var(--bg)] shadow-lg"
+        >
+          {toastMessage}
+        </div>
       )}
     </>
   );
