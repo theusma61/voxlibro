@@ -28,6 +28,7 @@ export interface ReaderPlayerState {
   playSegment: (chapterIdx: number, segmentIdx: number) => void;
   togglePlayPause: () => void;
   stepSegment: (delta: number) => void;
+  stepChapter: (delta: number) => void;
   selectChapter: (chapterIdx: number) => void;
   cyclePlaybackRate: () => void;
   adjustPlaybackRate: (deltaSteps: number) => void;
@@ -982,19 +983,36 @@ export function useReaderPlayer(params: {
   const selectChapter = useCallback(
     (nextCh: number) => {
       if (nextCh < 0 || nextCh >= chaptersRef.current.length) return;
-      const shouldPlay = statusRef.current === 'playing';
+      const shouldPlay = statusRef.current === 'playing' || statusRef.current === 'loading';
       stopPlayback();
       clearTracksAndMemory();
+      chapterIndexRef.current = nextCh;
+      segmentIndexRef.current = 0;
       setChapterIndex(nextCh);
       setSegmentIndex(0);
       setBufferedAheadCount(0);
+      setErrorMessage(null);
       setStatus('idle');
+      syncMediaSessionMetadata(bookRef.current, nextCh, 0, playbackRateRef.current);
       onProgressChange?.(nextCh, 0, playbackRateRef.current);
       if (shouldPlay) {
         playSegmentInternal(nextCh, 0);
       }
     },
-    [clearTracksAndMemory, onProgressChange, playSegmentInternal, stopPlayback]
+    [
+      clearTracksAndMemory,
+      onProgressChange,
+      playSegmentInternal,
+      stopPlayback,
+      syncMediaSessionMetadata,
+    ]
+  );
+
+  const stepChapter = useCallback(
+    (delta: number) => {
+      selectChapter(chapterIndexRef.current + delta);
+    },
+    [selectChapter]
   );
 
   const adjustPlaybackRate = useCallback(
@@ -1113,6 +1131,7 @@ export function useReaderPlayer(params: {
     playSegment: (ch, seg) => playSegmentInternal(ch, seg),
     togglePlayPause,
     stepSegment,
+    stepChapter,
     selectChapter,
     cyclePlaybackRate,
     adjustPlaybackRate,

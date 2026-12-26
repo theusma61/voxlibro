@@ -9,6 +9,7 @@ import {
   getShortVoiceName,
 } from '../lib/format';
 import { BookCover } from './BookCover';
+import { NextChapterIcon, PrevChapterIcon } from './ChapterSkipIcons';
 import { Button } from './ui/button';
 import {
   Dialog,
@@ -62,6 +63,10 @@ export function PlayerSheet({
   const chapter = chapters[player.chapterIndex];
   const totalSegments = Math.max(1, chapter?.segments.length ?? 1);
   const maxIndex = Math.max(0, totalSegments - 1);
+  const hasPrevChapter = player.chapterIndex > 0;
+  const hasNextChapter = player.chapterIndex + 1 < chapters.length;
+  const prevChapterTitle = hasPrevChapter ? chapters[player.chapterIndex - 1]?.title : undefined;
+  const nextChapterTitle = hasNextChapter ? chapters[player.chapterIndex + 1]?.title : undefined;
 
   const [scrubValue, setScrubValue] = useState<number | null>(null);
 
@@ -145,7 +150,20 @@ export function PlayerSheet({
           </div>
         </div>
 
-        <div className="my-5 flex items-center justify-center gap-6">
+        <div className="my-5 flex items-center justify-center gap-3 sm:gap-4">
+          <Button
+            id="sheet-prev-chapter"
+            variant="ghost"
+            size="icon"
+            className="h-11 w-11 disabled:opacity-30"
+            disabled={!hasPrevChapter}
+            onClick={() => player.stepChapter(-1)}
+            aria-label="Capítulo anterior"
+            title={prevChapterTitle ? `Capítulo anterior: ${prevChapterTitle}` : 'Capítulo anterior'}
+          >
+            <PrevChapterIcon className="h-5 w-5" aria-hidden="true" />
+          </Button>
+
           <Button
             id="sheet-prev-segment"
             variant="ghost"
@@ -153,6 +171,7 @@ export function PlayerSheet({
             className="h-12 w-12"
             onClick={() => player.stepSegment(-1)}
             aria-label="Trecho anterior"
+            title="Trecho anterior"
           >
             <SkipBack className="h-6 w-6 fill-current" aria-hidden="true" />
           </Button>
@@ -180,8 +199,22 @@ export function PlayerSheet({
             className="h-12 w-12"
             onClick={() => player.stepSegment(1)}
             aria-label="Próximo trecho"
+            title="Próximo trecho"
           >
             <SkipForward className="h-6 w-6 fill-current" aria-hidden="true" />
+          </Button>
+
+          <Button
+            id="sheet-next-chapter"
+            variant="ghost"
+            size="icon"
+            className="h-11 w-11 disabled:opacity-30"
+            disabled={!hasNextChapter}
+            onClick={() => player.stepChapter(1)}
+            aria-label="Próximo capítulo"
+            title={nextChapterTitle ? `Próximo capítulo: ${nextChapterTitle}` : 'Próximo capítulo'}
+          >
+            <NextChapterIcon className="h-5 w-5" aria-hidden="true" />
           </Button>
         </div>
 

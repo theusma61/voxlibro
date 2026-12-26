@@ -56,6 +56,8 @@ export function ReaderView({
   const activeChapter = chapters[player.chapterIndex];
   const themeMeta = READER_THEMES[prefs.readerTheme];
 
+  const prevChapterIndexRef = useRef(player.chapterIndex);
+
   useEffect(() => {
     if (player.status === 'playing' || player.status === 'loading') {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -65,6 +67,16 @@ export function ReaderView({
       });
     }
   }, [player.chapterIndex, player.segmentIndex, player.status]);
+
+  useEffect(() => {
+    if (prevChapterIndexRef.current !== player.chapterIndex) {
+      prevChapterIndexRef.current = player.chapterIndex;
+      if (player.status !== 'playing' && player.status !== 'loading') {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+      }
+    }
+  }, [player.chapterIndex, player.status]);
 
   const parsedTitle = activeChapter
     ? splitChapterTitle(activeChapter.title)

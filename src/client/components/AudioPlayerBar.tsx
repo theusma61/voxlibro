@@ -2,6 +2,7 @@ import { Loader2, Pause, Play, SkipForward } from 'lucide-react';
 import type { BookRecord, ChapterRecord } from '../../shared/domain/book';
 import type { ReaderPlayerState } from '../hooks/useReaderPlayer';
 import { BookCover } from './BookCover';
+import { NextChapterIcon } from './ChapterSkipIcons';
 import { Button } from './ui/button';
 
 interface AudioPlayerBarProps {
@@ -16,6 +17,8 @@ export function AudioPlayerBar({ book, chapters, player, onOpenSheet }: AudioPla
   const totalSegments = Math.max(1, chapter?.segments.length ?? book.totalSegments);
   const currentSegmentDisplay = Math.min(player.segmentIndex + 1, totalSegments);
   const progressPct = Math.min(100, Math.max(0, (currentSegmentDisplay / totalSegments) * 100));
+  const hasNextChapter = player.chapterIndex + 1 < chapters.length;
+  const nextChapterTitle = hasNextChapter ? chapters[player.chapterIndex + 1]?.title : undefined;
 
   const isPlaying = player.status === 'playing';
   const isLoading = player.status === 'loading';
@@ -24,13 +27,13 @@ export function AudioPlayerBar({ book, chapters, player, onOpenSheet }: AudioPla
     <div
       role="region"
       aria-label="Controles de narração"
-      className="glass-pill fixed left-1/2 -translate-x-1/2 bottom-[calc(14px+env(safe-area-inset-bottom,0px))] sm:bottom-5 z-30 w-[min(440px,calc(100%-24px))] flex items-center gap-1 rounded-2xl border border-[var(--line)] pl-2 pr-1.5 py-1.5 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.34)] overflow-hidden"
+      className="glass-pill fixed left-1/2 -translate-x-1/2 bottom-[calc(14px+env(safe-area-inset-bottom,0px))] sm:bottom-5 z-30 w-[min(440px,calc(100%-24px))] flex items-center gap-0.5 sm:gap-1 rounded-2xl border border-[var(--line)] pl-2 pr-1.5 py-1.5 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.34)] overflow-hidden"
     >
       <button
         id="mini-player-open"
         type="button"
         onClick={onOpenSheet}
-        className="flex flex-1 min-w-0 items-center gap-3 text-left pr-1 rounded-xl py-0.5 cursor-pointer hover:bg-[var(--fill)] transition-colors"
+        className="flex flex-1 min-w-0 items-center gap-2.5 sm:gap-3 text-left pr-1 rounded-xl py-0.5 cursor-pointer hover:bg-[var(--fill)] transition-colors"
         aria-label={`Abrir player de ${book.title}`}
       >
         <div className="w-9 shrink-0">
@@ -53,6 +56,7 @@ export function AudioPlayerBar({ book, chapters, player, onOpenSheet }: AudioPla
         id="player-toggle-play"
         variant="ghost"
         size="icon"
+        className="h-9 w-9 sm:h-10 sm:w-10"
         onClick={player.togglePlayPause}
         aria-label={isPlaying || isLoading ? 'Pausar narração' : 'Ouvir'}
       >
@@ -69,10 +73,25 @@ export function AudioPlayerBar({ book, chapters, player, onOpenSheet }: AudioPla
         id="player-next-segment"
         variant="ghost"
         size="icon"
+        className="h-9 w-9 sm:h-10 sm:w-10"
         onClick={() => player.stepSegment(1)}
         aria-label="Próximo trecho"
+        title="Próximo trecho"
       >
         <SkipForward className="h-[18px] w-[18px] fill-current" aria-hidden="true" />
+      </Button>
+
+      <Button
+        id="player-next-chapter"
+        variant="ghost"
+        size="icon"
+        className="h-9 w-9 sm:h-10 sm:w-10 disabled:opacity-30"
+        disabled={!hasNextChapter}
+        onClick={() => player.stepChapter(1)}
+        aria-label="Próximo capítulo"
+        title={nextChapterTitle ? `Próximo capítulo: ${nextChapterTitle}` : 'Próximo capítulo'}
+      >
+        <NextChapterIcon className="h-[18px] w-[18px]" aria-hidden="true" />
       </Button>
 
       <div
