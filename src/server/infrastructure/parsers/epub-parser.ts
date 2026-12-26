@@ -19,7 +19,66 @@ interface ManifestItem {
   properties: string;
 }
 
+interface DomNode {
+  type: string;
+  name?: string;
+  data?: string;
+  children?: DomNode[];
+}
+
 const MAX_RAW_COVER_BYTES = 4 * 1024 * 1024; // 4 MB raw cap before client-side compression
+
+const BLOCK_TAGS = new Set([
+  'address',
+  'article',
+  'aside',
+  'blockquote',
+  'caption',
+  'dd',
+  'details',
+  'div',
+  'dl',
+  'dt',
+  'figcaption',
+  'figure',
+  'footer',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hr',
+  'li',
+  'main',
+  'nav',
+  'ol',
+  'p',
+  'pre',
+  'section',
+  'summary',
+  'table',
+  'tbody',
+  'td',
+  'tfoot',
+  'th',
+  'thead',
+  'tr',
+  'ul',
+]);
+
+const SKIP_TAGS = new Set([
+  'head',
+  'noscript',
+  'rp',
+  'rt',
+  'script',
+  'style',
+  'svg',
+  'template',
+  'title',
+]);
 
 export class EpubDocumentParser implements IDocumentParserPort {
   public supports(format: SourceFormat): boolean {
@@ -104,23 +163,23 @@ export class EpubDocumentParser implements IDocumentParserPort {
       const html = await this.findZipFile(zip, resolvedPath)?.async('string');
       if (!html) continue;
 
-      const $doc = cheerio.load(html);
-      $doc('script, style, nav, sup.footnote, aside[epub\\:type="footnote"]').remove();
+      const $doc = cheerio.load(html, {
+        xml: { xmlMode: false, recognizeSelfClosing: true },
+      });
+      $doc(
+        'script, style, nav, noscript, template, svg, rt, rp, sup.footnote, aside[epub\\:type="footnote"], aside[epub\\:type="endnote"], aside[epub\\:type="rearnote"], [epub\\:type="pagebreak"], [role="doc-pagebreak"], [hidden]'
+      ).remove();
 
-      const heading =
-        $doc('h1, h2, h3, title').first().text().replace(/\s+/g, ' ').trim() ||
-        `Capítulo ${chapters.length + 1}`;
-
-      const blockTexts: string[] = [];
-      $doc('p, blockquote, li, h1, h2, h3, h4').each((_, el) => {
-        const txt = $doc(el).text().replace(/\s+/g, ' ').trim();
-        if (txt.length > 0) blockTexts.push(txt);
+      $doc('[style]').each((_, el) => {
+        const style = $doc(el).attr('style') ?? '';
+        if (/\b(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(style)) {
+          $doc(el).remove();
+        }
       });
 
-      const bodyText =
-        blockTexts.length > 0
-          ? blockTexts.join('\n\n')
-          : $doc('body').text();
+      const heading = this.extractHeading($doc) || `Capítulo ${chapters.length + 1}`;
+      const blockTexts = this.extractBodyBlocks($doc);
+      const bodyText = blockTexts.join('\n\n');
 
       const cleaned = cleanExtractedText(bodyText);
       const paragraphs = cleaned.split('\n\n').filter((p) => p.length > 1);
@@ -154,6 +213,93 @@ export class EpubDocumentParser implements IDocumentParserPort {
       coverHue: computeCoverHue(title),
       ...(coverImage ? { coverImage } : {}),
     };
+  }
+
+  private extractHeading($doc: cheerio.CheerioAPI): string {
+    let heading = '';
+    $doc('h1, h2, h3').each((_, el) => {
+      if (heading) return;
+      const text = this.extractInlineText(el as unknown as DomNode)
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (text) heading = text;
+    });
+    if (heading) return heading;
+    return $doc('title').first().text().replace(/\s+/g, ' ').trim();
+  }
+
+  private extractInlineText(node: DomNode): string {
+    if (node.type === 'text') {
+      return (node.data ?? '').replace(/[\r\n\t]+/g, ' ');
+    }
+    if (node.type === 'tag' || node.type === 'root') {
+      const tag = node.type === 'tag' ? (node.name ?? '').toLowerCase() : '';
+      if (tag && SKIP_TAGS.has(tag)) return '';
+      if (tag === 'br') return ' ';
+      const children = Array.isArray(node.children) ? node.children : [];
+      return children.map((child) => this.extractInlineText(child)).join('');
+    }
+    return '';
+  }
+
+  /**
+   * Walks the body DOM once so every text node is emitted at most once,
+   * eliminating duplication from nested blockquotes, lists, or paragraphs.
+   */
+  private extractBodyBlocks($doc: cheerio.CheerioAPI): string[] {
+    const root = ($doc('body')[0] ?? $doc.root()[0]) as unknown as DomNode | undefined;
+    if (!root) return [];
+
+    const blocks: string[] = [];
+    const inlineParts: string[] = [];
+
+    const flush = () => {
+      if (inlineParts.length === 0) return;
+      const joined = inlineParts
+        .join('')
+        .replace(/[ \t\r\f\v]+/g, ' ')
+        .replace(/ *\n */g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+      inlineParts.length = 0;
+      if (joined.length > 0) {
+        blocks.push(joined);
+      }
+    };
+
+    const walk = (node: DomNode) => {
+      if (node.type === 'text') {
+        const text = node.data ?? '';
+        if (text) {
+          inlineParts.push(text.replace(/[\r\n\t]+/g, ' '));
+        }
+        return;
+      }
+
+      if (node.type === 'tag' || node.type === 'root') {
+        const tag = node.type === 'tag' ? (node.name ?? '').toLowerCase() : '';
+        if (tag && SKIP_TAGS.has(tag)) return;
+
+        if (tag === 'br') {
+          inlineParts.push('\n');
+          return;
+        }
+
+        const isBlock = Boolean(tag && BLOCK_TAGS.has(tag));
+        if (isBlock) flush();
+
+        const children = Array.isArray(node.children) ? node.children : [];
+        for (const child of children) {
+          walk(child);
+        }
+
+        if (isBlock) flush();
+      }
+    };
+
+    walk(root);
+    flush();
+    return blocks;
   }
 
   private async extractCoverImage(

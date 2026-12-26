@@ -177,6 +177,136 @@ describe('EpubDocumentParser cover extraction', () => {
   });
 });
 
+describe('EpubDocumentParser text extraction and deduplication', () => {
+  const parser = new EpubDocumentParser();
+
+  const standardOpf = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Casa de céu e sopro</dc:title>
+    <dc:creator>Autor Teste</dc:creator>
+    <dc:language>pt-BR</dc:language>
+  </metadata>
+  <manifest>
+    <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="ch1"/>
+  </spine>
+</package>`;
+
+  it('does not duplicate text wrapped in deeply nested blockquotes (Calibre/Kindle style)', async () => {
+    const buffer = await buildEpubBuffer({
+      opfContent: standardOpf,
+      extraFiles: {
+        'OEBPS/ch1.xhtml': `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head><title>Casa de céu e sopro</title></head>
+  <body>
+    <blockquote><blockquote><blockquote><blockquote><blockquote><blockquote><blockquote>
+      <p>Malakim (anjos), fe&eacute;ricos, elementais, duendes* e aqueles aben&ccedil;oados por Solas, assim como alguns favorecidos por Luna</p>
+    </blockquote></blockquote></blockquote></blockquote></blockquote></blockquote></blockquote>
+  </body>
+</html>`,
+      },
+    });
+
+    const parsed = await parser.parse({
+      buffer,
+      fileName: 'casa-de-ceu-e-sopro.epub',
+      format: 'epub',
+    });
+
+    expect(parsed.chapters).toHaveLength(1);
+    expect(parsed.chapters[0].segments).toHaveLength(1);
+    expect(parsed.chapters[0].segments[0].text).toBe(
+      'Malakim (anjos), feéricos, elementais, duendes* e aqueles abençoados por Solas, assim como alguns favorecidos por Luna'
+    );
+  });
+
+  it('extracts each paragraph once inside blockquotes, nested lists, and self-closing XHTML spacers', async () => {
+    const buffer = await buildEpubBuffer({
+      opfContent: standardOpf,
+      extraFiles: {
+        'OEBPS/ch1.xhtml': `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head><title>Casa de céu e sopro</title></head>
+  <body>
+    <h1>As Quatro Casas<br/>de Midgard</h1>
+    <blockquote class="spacer"/>
+    <blockquote class="spacer"/>
+    <blockquote>
+      <p>Primeiro par&aacute;grafo da cita&ccedil;&atilde;o &mdash; com travess&atilde;o.</p>
+      <p>Segundo par&aacute;grafo da cita&ccedil;&atilde;o.</p>
+    </blockquote>
+    <ul>
+      <li><p>Item principal da lista.</p></li>
+      <li>
+        Outro item
+        <ul>
+          <li>Subitem aninhado.</li>
+        </ul>
+      </li>
+    </ul>
+    <p><span class="dropcap">E</span>ra uma vez<br/>numa terra distante.</p>
+    <div style="display: none">Texto oculto que n&atilde;o deve aparecer.</div>
+    <span epub:type="pagebreak">42</span>
+  </body>
+</html>`,
+      },
+    });
+
+    const parsed = await parser.parse({
+      buffer,
+      fileName: 'casa-de-ceu-e-sopro.epub',
+      format: 'epub',
+    });
+
+    expect(parsed.chapters).toHaveLength(1);
+    expect(parsed.chapters[0].title).toBe('As Quatro Casas de Midgard');
+    expect(parsed.chapters[0].segments.map((s) => s.text)).toEqual([
+      'As Quatro Casas de Midgard',
+      'Primeiro parágrafo da citação — com travessão.',
+      'Segundo parágrafo da citação.',
+      'Item principal da lista.',
+      'Outro item',
+      'Subitem aninhado.',
+      'Era uma vez numa terra distante.',
+    ]);
+  });
+
+  it('preserves div-based paragraphs alongside headings', async () => {
+    const buffer = await buildEpubBuffer({
+      opfContent: standardOpf,
+      extraFiles: {
+        'OEBPS/ch1.xhtml': `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head><title>Livro</title></head>
+  <body>
+    <h2>Capítulo 1</h2>
+    <div class="calibre1">Primeiro parágrafo em div.</div>
+    <div class="calibre1">Segundo parágrafo em div.</div>
+  </body>
+</html>`,
+      },
+    });
+
+    const parsed = await parser.parse({
+      buffer,
+      fileName: 'livro.epub',
+      format: 'epub',
+    });
+
+    expect(parsed.chapters).toHaveLength(1);
+    expect(parsed.chapters[0].title).toBe('Capítulo 1');
+    expect(parsed.chapters[0].segments.map((s) => s.text)).toEqual([
+      'Capítulo 1',
+      'Primeiro parágrafo em div.',
+      'Segundo parágrafo em div.',
+    ]);
+  });
+});
+
 describe('validateBookForPersistence coverImage validation', () => {
   const baseBook = {
     ownerId: 'user-123',
