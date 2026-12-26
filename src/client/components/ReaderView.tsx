@@ -98,7 +98,7 @@ export function ReaderView({
   return (
     <div className="flex flex-1 flex-col min-h-dvh">
       {/* Minimal sticky top chrome */}
-      <header className="sticky top-0 z-20 flex h-13 items-center gap-1 px-2 sm:px-3 bg-[var(--bg)]/90 backdrop-blur-md">
+      <header className="reader-topbar sticky top-0 z-20 flex h-13 items-center gap-1 px-2 sm:px-3 backdrop-blur-md">
         <Button
           id="reader-back-library"
           variant="ghost"
@@ -189,7 +189,7 @@ export function ReaderView({
                         'grid h-[50px] w-[50px] place-items-center rounded-[13px] font-editorial text-[19px] transition-shadow',
                         active
                           ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--surface)]'
-                          : 'shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.24)]'
+                          : 'shadow-[inset_0_0_0_1px_var(--line-strong)]'
                       )}
                       style={{
                         backgroundColor: meta.bg,

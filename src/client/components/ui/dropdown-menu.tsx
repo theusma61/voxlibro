@@ -19,7 +19,7 @@ const DropdownMenuContent = React.forwardRef<
       sideOffset={sideOffset}
       collisionPadding={collisionPadding}
       className={cn(
-        'z-50 min-w-[220px] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-1.5 text-[var(--fg)] shadow-[0_14px_36px_-10px_rgba(0,0,0,0.32)] isolate',
+        'z-50 min-w-[220px] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--surface)] p-1.5 text-[var(--fg)] shadow-[var(--popover-shadow)] isolate',
         className
       )}
       {...props}
@@ -67,6 +67,26 @@ const DropdownMenuCheckboxItem = React.forwardRef<
 ));
 DropdownMenuCheckboxItem.displayName = DropdownMenuPrimitive.CheckboxItem.displayName;
 
+const DropdownMenuRadioItem = React.forwardRef<
+  React.ElementRef<typeof DropdownMenuPrimitive.RadioItem>,
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.RadioItem>
+>(({ className, children, ...props }, ref) => (
+  <DropdownMenuPrimitive.RadioItem
+    ref={ref}
+    className={cn(
+      'relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm outline-none transition-colors data-[highlighted]:bg-[var(--fill)] data-[disabled]:pointer-events-none data-[disabled]:opacity-45',
+      className
+    )}
+    {...props}
+  >
+    <span>{children}</span>
+    <DropdownMenuPrimitive.ItemIndicator>
+      <Check className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+    </DropdownMenuPrimitive.ItemIndicator>
+  </DropdownMenuPrimitive.RadioItem>
+));
+DropdownMenuRadioItem.displayName = DropdownMenuPrimitive.RadioItem.displayName;
+
 const DropdownMenuLabel = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Label>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Label>
@@ -97,6 +117,7 @@ export {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuCheckboxItem,
+  DropdownMenuRadioItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuGroup,

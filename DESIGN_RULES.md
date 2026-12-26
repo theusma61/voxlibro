@@ -7,7 +7,7 @@ Contrato visual do frontend do VoxLibro. Qualquer nova tela, componente ou ajust
 - **Referência:** Apple Books — minimalismo editorial em que capas e texto são protagonistas, e o cromo quase desaparece durante a leitura.
 - **Cor de destaque:** Terracota (`#b8502c` no modo claro, `#e39465` no modo escuro).
 - **Biblioteca:**
-  - Aparência inicial: **Clara** (alternável para Escura no menu da conta).
+  - Aparência inicial: **Clara** (alternável rapidamente pelo botão de tema no cabeçalho ou entre **Clara**, **Escura** e **Automática (sistema)** no menu da conta, sincronizando a polaridade do leitor).
   - Visualização inicial: **Estante** em grade de capas 2:3 (alternável para **Lista**).
   - **Título sob a capa:** desligado por padrão (a própria capa tipográfica carrega título e autor; tooltip/aria-label expõem o nome completo).
 - **Leitor:**

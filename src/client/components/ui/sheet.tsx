@@ -13,7 +13,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
-    className={cn('fixed inset-0 z-50 bg-black/25 backdrop-blur-[1px]', className)}
+    className={cn('fixed inset-0 z-50 bg-[var(--sheet-scrim)] backdrop-blur-[1px]', className)}
     {...props}
   />
 ));
@@ -28,7 +28,7 @@ const SheetContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed z-50 flex flex-col bg-[var(--surface)] text-[var(--fg)] isolate shadow-[-20px_0_50px_-28px_rgba(0,0,0,0.42)] focus:outline-none',
+        'fixed z-50 flex flex-col bg-[var(--surface)] text-[var(--fg)] isolate shadow-[var(--sheet-shadow)] focus:outline-none',
         // Bottom sheet on narrow mobile, right drawer on sm+
         'inset-x-0 bottom-0 h-[82dvh] rounded-t-[24px] border-t border-[var(--line)] pb-[env(safe-area-inset-bottom,0px)]',
         'sm:inset-x-auto sm:top-0 sm:right-0 sm:bottom-0 sm:h-full sm:w-[360px] sm:rounded-none sm:border-t-0 sm:border-l sm:border-[var(--line)] sm:pb-0',

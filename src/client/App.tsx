@@ -45,8 +45,11 @@ import { loadDeviceCredentials, saveDeviceCredentials } from './services/credent
 import {
   applyRootPalette,
   clampFontSize,
+  getSystemPrefersDark,
   loadReaderPreferences,
   mapAppleThemeToFirestoreTheme,
+  mergeReaderPreferences,
+  resolveIsDarkAppearance,
   saveReaderPreferences,
   type ReaderPreferences,
 } from './services/reader-preferences-store';
@@ -62,6 +65,7 @@ export function App() {
 
   const [settings, setSettings] = useState<UserAiSettings>(() => createDefaultSettings());
   const [prefs, setPrefs] = useState<ReaderPreferences>(() => loadReaderPreferences());
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => getSystemPrefersDark());
   const [credentials, setCredentials] = useState<LocalSecretCredentials>(() =>
     loadDeviceCredentials()
   );
@@ -102,10 +106,27 @@ export function App() {
     };
   }, []);
 
+  // Track OS dark mode preference changes for "Automática (sistema)" appearance
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (event: MediaQueryListEvent) => {
+      setSystemPrefersDark(event.matches);
+      setPrefs((prev) => {
+        if (prev.libraryAppearance !== 'system') return prev;
+        const next = mergeReaderPreferences(prev, { libraryAppearance: 'system' }, event.matches);
+        saveReaderPreferences(next);
+        return next;
+      });
+    };
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
+
   // Sync Apple Books palette directly onto :root so Radix portals inherit active theme
   useEffect(() => {
-    applyRootPalette(view, prefs);
-  }, [view, prefs]);
+    applyRootPalette(view, prefs, systemPrefersDark);
+  }, [view, prefs, systemPrefersDark]);
 
   // Check if server provides a default Gemini key
   useEffect(() => {
@@ -224,14 +245,10 @@ export function App() {
   const handleUpdatePrefs = useCallback(
     (patch: Partial<ReaderPreferences>) => {
       setPrefs((prev) => {
-        const next: ReaderPreferences = {
-          ...prev,
-          ...patch,
-          fontSize: patch.fontSize !== undefined ? clampFontSize(patch.fontSize) : prev.fontSize,
-        };
+        const next = mergeReaderPreferences(prev, patch, systemPrefersDark);
         saveReaderPreferences(next);
 
-        if (patch.fontSize !== undefined || patch.readerTheme !== undefined) {
+        if (next.fontSize !== prev.fontSize || next.readerTheme !== prev.readerTheme) {
           const syncedSettings: UserAiSettings = {
             ...settings,
             fontSize: next.fontSize,
@@ -245,7 +262,7 @@ export function App() {
         return next;
       });
     },
-    [authState.user, settings]
+    [authState.user, settings, systemPrefersDark]
   );
 
   const loadBookIntoSession = useCallback(
@@ -553,6 +570,7 @@ export function App() {
           uploading={uploading}
           uploadingFileName={uploadingFileName}
           prefs={prefs}
+          isDark={resolveIsDarkAppearance(prefs.libraryAppearance, systemPrefersDark)}
           onUpdatePrefs={handleUpdatePrefs}
           onUploadFile={(file) => void handleUploadFile(file)}
           onOpenBook={(book) => void handleOpenBook(book)}

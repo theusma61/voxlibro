@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { MoreHorizontal, Pause, Play, Plus } from 'lucide-react';
+import { Moon, MoreHorizontal, Pause, Play, Plus, Sun } from 'lucide-react';
 import type { BookRecord } from '../../shared/domain/book';
 import { SAMPLE_BOOK, SAMPLE_BOOK_ID } from '../../shared/domain/sample-book';
 import {
@@ -8,7 +8,10 @@ import {
   estimateRemainingMinutes,
   formatMinutes,
 } from '../lib/format';
-import type { ReaderPreferences } from '../services/reader-preferences-store';
+import type {
+  LibraryAppearance,
+  ReaderPreferences,
+} from '../services/reader-preferences-store';
 import { BookCover } from './BookCover';
 import { Button } from './ui/button';
 import {
@@ -25,6 +28,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
@@ -40,6 +45,7 @@ interface LibraryViewProps {
   uploading: boolean;
   uploadingFileName: string | null;
   prefs: ReaderPreferences;
+  isDark: boolean;
   onUpdatePrefs: (patch: Partial<ReaderPreferences>) => void;
   onUploadFile: (file: File) => void;
   onOpenBook: (book: BookRecord) => void;
@@ -59,6 +65,7 @@ export function LibraryView({
   uploading,
   uploadingFileName,
   prefs,
+  isDark,
   onUpdatePrefs,
   onUploadFile,
   onOpenBook,
@@ -208,23 +215,39 @@ export function LibraryView({
 
       <div className="mx-auto max-w-[1120px] pb-32">
         {/* Header */}
-        <header className="flex items-end justify-between gap-4 px-5 pt-6 pb-2 sm:px-10 sm:pt-9 sm:pb-3">
-          <h1 className="text-[30px] sm:text-[34px] font-bold leading-[1.05] tracking-[-0.024em]">
+        <header className="flex items-end justify-between gap-2 sm:gap-4 px-5 pt-6 pb-2 sm:px-10 sm:pt-9 sm:pb-3">
+          <h1 className="min-w-0 truncate text-[25px] sm:text-[34px] font-bold leading-[1.05] tracking-[-0.024em]">
             Biblioteca
           </h1>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Button
               id="btn-import-book"
               variant="tinted"
               size="sm"
-              className="h-[34px] px-3.5 pl-2.5"
+              className="h-[34px] gap-1 px-2.5 sm:gap-2 sm:px-3.5 sm:pl-2.5"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Importar</span>
             </Button>
+
+            <button
+              id="btn-toggle-theme"
+              type="button"
+              onClick={() => onUpdatePrefs({ libraryAppearance: isDark ? 'light' : 'dark' })}
+              aria-label={isDark ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              aria-pressed={isDark}
+              title={isDark ? 'Modo claro' : 'Modo escuro'}
+              className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[var(--fill)] text-[var(--fg)] hover:bg-[var(--fill-strong)] transition-colors cursor-pointer shrink-0"
+            >
+              {isDark ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -280,14 +303,26 @@ export function LibraryView({
                 >
                   Título sob a capa
                 </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem
-                  checked={prefs.libraryAppearance === 'dark'}
-                  onCheckedChange={(checked) =>
-                    onUpdatePrefs({ libraryAppearance: checked ? 'dark' : 'light' })
+
+                <DropdownMenuSeparator />
+
+                <DropdownMenuLabel>Aparência</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={prefs.libraryAppearance}
+                  onValueChange={(value) =>
+                    onUpdatePrefs({ libraryAppearance: value as LibraryAppearance })
                   }
                 >
-                  Aparência escura
-                </DropdownMenuCheckboxItem>
+                  <DropdownMenuRadioItem id="appearance-light" value="light">
+                    Clara
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem id="appearance-dark" value="dark">
+                    Escura
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem id="appearance-system" value="system">
+                    Automática (sistema)
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
 
                 {user && (
                   <>

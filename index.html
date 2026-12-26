@@ -20,6 +20,32 @@
       rel="stylesheet"
     />
     <title>VoxLibro</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('voxlibro.reader.preferences.v1');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var pref = parsed && parsed.libraryAppearance;
+          var dark =
+            pref === 'dark' ||
+            (pref === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.classList.toggle('dark', Boolean(dark));
+          root.style.colorScheme = dark ? 'dark' : 'light';
+          root.setAttribute('data-appearance', dark ? 'dark' : 'light');
+          if (dark) {
+            var metaTheme = document.querySelector('meta[name="theme-color"]');
+            if (metaTheme) metaTheme.setAttribute('content', '#000000');
+            var metaStatus = document.querySelector(
+              'meta[name="apple-mobile-web-app-status-bar-style"]'
+            );
+            if (metaStatus) metaStatus.setAttribute('content', 'black-translucent');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

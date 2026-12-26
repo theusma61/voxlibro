@@ -49,7 +49,7 @@ export function SegmentedControl<T extends string>({
               'h-7 rounded-[7px] px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,box-shadow,color] duration-150 cursor-pointer',
               fullWidth && 'flex-1 px-1.5',
               active
-                ? 'bg-[var(--seg-active)] text-[var(--fg)] shadow-[0_1px_2px_rgba(0,0,0,0.14),0_0_0_0.5px_var(--line)]'
+                ? 'bg-[var(--seg-active)] text-[var(--fg)] shadow-[var(--seg-shadow)]'
                 : 'text-[color-mix(in_srgb,var(--fg)_72%,transparent)] hover:text-[var(--fg)]'
             )}
           >

@@ -27,7 +27,7 @@ export function AudioPlayerBar({ book, chapters, player, onOpenSheet }: AudioPla
     <div
       role="region"
       aria-label="Controles de narração"
-      className="glass-pill fixed left-1/2 -translate-x-1/2 bottom-[calc(14px+env(safe-area-inset-bottom,0px))] sm:bottom-5 z-30 w-[min(440px,calc(100%-24px))] flex items-center gap-0.5 sm:gap-1 rounded-2xl border border-[var(--line)] pl-2 pr-1.5 py-1.5 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.34)] overflow-hidden"
+      className="glass-pill fixed left-1/2 -translate-x-1/2 bottom-[calc(14px+env(safe-area-inset-bottom,0px))] sm:bottom-5 z-30 w-[min(440px,calc(100%-24px))] flex items-center gap-0.5 sm:gap-1 rounded-2xl border border-[var(--line)] pl-2 pr-1.5 py-1.5 shadow-[var(--pill-shadow)] overflow-hidden"
     >
       <button
         id="mini-player-open"
