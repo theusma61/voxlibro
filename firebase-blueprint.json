@@ -46,6 +46,11 @@
           "type": "number",
           "description": "Deterministic editorial cover color hue (0-360)."
         },
+        "coverImage": {
+          "type": "string",
+          "description": "Optional compressed raster cover image extracted from EPUB as a base64 data URL.",
+          "maxLength": 200000
+        },
         "currentChapterIndex": {
           "type": "number",
           "description": "Zero-based index of the last read chapter."

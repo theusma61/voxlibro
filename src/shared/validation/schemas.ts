@@ -16,11 +16,23 @@ export const LIMITS = {
   MAX_SEGMENT_TEXT: 1200,
   MAX_STYLE_HINT: 240,
   MAX_URL_LENGTH: 240,
+  MAX_COVER_DATA_URL: 200_000, // ~150 KB image as base64 data URL (safe for Firestore & Media Session)
   MIN_FONT_SIZE: 14,
   MAX_FONT_SIZE: 28,
   MIN_PLAYBACK_RATE: 0.5,
   MAX_PLAYBACK_RATE: 2.5,
 } as const;
+
+const VALID_COVER_DATA_URL_PREFIX = /^data:image\/(jpeg|png|webp|gif);base64,/i;
+
+export function isValidCoverDataUrl(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= LIMITS.MAX_COVER_DATA_URL &&
+    VALID_COVER_DATA_URL_PREFIX.test(value)
+  );
+}
 
 export function clampNumber(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -69,6 +81,7 @@ export function validateBookForPersistence(book: Omit<BookRecord, 'id'>): Omit<B
   if (!VALID_FORMATS.has(book.sourceFormat)) {
     throw new ValidationError('Formato de arquivo não suportado.');
   }
+  const coverImage = isValidCoverDataUrl(book.coverImage) ? book.coverImage : undefined;
   return {
     ownerId: book.ownerId,
     title: sanitizeString(book.title, LIMITS.MAX_BOOK_TITLE, 'Livro sem título'),
@@ -79,6 +92,7 @@ export function validateBookForPersistence(book: Omit<BookRecord, 'id'>): Omit<B
     totalSegments: clampNumber(Math.round(book.totalSegments), 1, 50000),
     totalWords: clampNumber(Math.round(book.totalWords), 1, 2000000),
     coverHue: clampNumber(Math.round(book.coverHue), 0, 360),
+    ...(coverImage ? { coverImage } : {}),
     currentChapterIndex: clampNumber(Math.round(book.currentChapterIndex), 0, LIMITS.MAX_CHAPTERS - 1),
     currentSegmentIndex: clampNumber(Math.round(book.currentSegmentIndex), 0, 50000),
     playbackRate: clampNumber(book.playbackRate, LIMITS.MIN_PLAYBACK_RATE, LIMITS.MAX_PLAYBACK_RATE),

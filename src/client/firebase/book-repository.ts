@@ -68,6 +68,7 @@ export async function saveParsedBook(
     totalSegments: draft.totalSegments,
     totalWords: draft.totalWords,
     coverHue: draft.coverHue,
+    ...(draft.coverImage ? { coverImage: draft.coverImage } : {}),
     currentChapterIndex: 0,
     currentSegmentIndex: 0,
     playbackRate: 1.0,

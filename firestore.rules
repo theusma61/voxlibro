@@ -5,6 +5,7 @@ rules_version = '2';
 //   title: string (1..240), author: string (1..160), sourceFormat: enum('epub'|'pdf'|'txt'|'md', immutable),
 //   language: string (2..20), chapterCount: number (1..500, immutable), totalSegments: number (1..50000, immutable),
 //   totalWords: number (1..2000000, immutable), coverHue: number (0..360, immutable),
+//   coverImage: string (optional, immutable, raster image base64 data URL, <=200000),
 //   currentChapterIndex: number (0..499), currentSegmentIndex: number (0..50000),
 //   playbackRate: number (0.5..2.5), createdAt: string (10..40, immutable), updatedAt: string (10..40).
 // - Collection chapters (ID: auto-generated) -> fields: ownerId: string (required, immutable, 1..128),
@@ -74,8 +75,15 @@ service cloud.firestore {
         && (val == '' || val.matches('^https://.*') || val.matches('^http://.*'));
     }
 
+    function isValidCoverDataUrl(val) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 200000
+        && val.matches('^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$');
+    }
+
     function isValidBook(data) {
-      let allowed = [
+      let required = [
         'ownerId',
         'title',
         'author',
@@ -91,7 +99,24 @@ service cloud.firestore {
         'createdAt',
         'updatedAt'
       ];
-      return hasRequiredFields(data, allowed)
+      let allowed = [
+        'ownerId',
+        'title',
+        'author',
+        'sourceFormat',
+        'language',
+        'chapterCount',
+        'totalSegments',
+        'totalWords',
+        'coverHue',
+        'coverImage',
+        'currentChapterIndex',
+        'currentSegmentIndex',
+        'playbackRate',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, required)
         && hasOnlyAllowedFields(data, allowed)
         && isNonEmptyString(data.ownerId, 128)
         && isNonEmptyString(data.title, 240)
@@ -102,6 +127,7 @@ service cloud.firestore {
         && data.totalSegments is number && data.totalSegments >= 1 && data.totalSegments <= 50000
         && data.totalWords is number && data.totalWords >= 1 && data.totalWords <= 2000000
         && data.coverHue is number && data.coverHue >= 0 && data.coverHue <= 360
+        && (!('coverImage' in data) || isValidCoverDataUrl(data.coverImage))
         && data.currentChapterIndex is number && data.currentChapterIndex >= 0 && data.currentChapterIndex < data.chapterCount
         && data.currentSegmentIndex is number && data.currentSegmentIndex >= 0 && data.currentSegmentIndex <= 50000
         && data.playbackRate is number && data.playbackRate >= 0.5 && data.playbackRate <= 2.5
@@ -182,6 +208,7 @@ service cloud.firestore {
           'totalSegments',
           'totalWords',
           'coverHue',
+          'coverImage',
           'createdAt'
         ])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([

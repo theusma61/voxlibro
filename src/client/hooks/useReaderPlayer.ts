@@ -11,6 +11,7 @@ import {
   type StitchedAudioTrack,
 } from '../audio/seamless-stitcher';
 import { createSilentWavBlobUrl } from '../audio/silent-keepalive';
+import { getCoverMimeType } from '../lib/cover-image';
 import { synthesizeSegmentAudio } from '../services/api-client';
 
 export type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
@@ -168,17 +169,25 @@ export function useReaderPlayer(params: {
       const totalInChapter = ch?.segments.length ?? 0;
       const rateLabel = `${rate.toFixed(2).replace(/\.00$/, '.0')}x`;
       try {
+        const artwork: MediaImage[] = targetBook.coverImage
+          ? [
+              {
+                src: targetBook.coverImage,
+                type: getCoverMimeType(targetBook.coverImage),
+              },
+            ]
+          : [
+              {
+                src: `${window.location.origin}/icon.svg`,
+                sizes: '128x128',
+                type: 'image/svg+xml',
+              },
+            ];
         navigator.mediaSession.metadata = new MediaMetadata({
           title: ch ? `${ch.title} (${segIdx + 1}/${totalInChapter})` : targetBook.title,
           artist: `${targetBook.author} · ${rateLabel}`,
           album: targetBook.title,
-          artwork: [
-            {
-              src: `${window.location.origin}/icon.svg`,
-              sizes: '128x128',
-              type: 'image/svg+xml',
-            },
-          ],
+          artwork,
         });
       } catch {
         // Ignore browsers without full MediaMetadata artwork support

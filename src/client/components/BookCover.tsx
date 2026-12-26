@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { BookRecord } from '../../shared/domain/book';
 import { cn } from '@/lib/utils';
 
@@ -47,7 +48,39 @@ interface BookCoverProps {
 }
 
 export function BookCover({ book, thumb = false, className }: BookCoverProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [book.coverImage]);
+
   const { bg, fg, style } = resolveCoverAppearance(book);
+  const hasCoverImage = Boolean(book.coverImage && !imgFailed);
+
+  if (hasCoverImage) {
+    return (
+      <div
+        className={cn('book-cover', 'cv-image', thumb && 'cv-thumb', className)}
+        style={
+          {
+            '--cover-bg': bg,
+            '--cover-fg': fg,
+          } as React.CSSProperties
+        }
+        aria-hidden="true"
+      >
+        <img
+          src={book.coverImage}
+          alt=""
+          className="book-cover-img"
+          loading="lazy"
+          decoding="async"
+          onError={() => setImgFailed(true)}
+        />
+      </div>
+    );
+  }
+
   const titleLen = book.title.length;
   const sizeClass = titleLen > 70 ? 'cv-long cv-vlong' : titleLen > 30 ? 'cv-long' : '';
 

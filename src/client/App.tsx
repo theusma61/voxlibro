@@ -35,6 +35,7 @@ import {
 } from './firebase/book-repository';
 import { useAuth } from './hooks/useAuth';
 import { useReaderPlayer } from './hooks/useReaderPlayer';
+import { optimizeCoverDataUrl } from './lib/cover-image';
 import {
   fetchServerHealth,
   parseUploadedDocument,
@@ -326,7 +327,11 @@ export function App() {
       setUploadingFileName(file.name);
       try {
         const parsed = await parseUploadedDocument(file, 'pt-BR');
-        const savedBook = await saveParsedBook(currentUser.uid, parsed);
+        const optimizedCover = await optimizeCoverDataUrl(parsed.coverImage);
+        const savedBook = await saveParsedBook(currentUser.uid, {
+          ...parsed,
+          coverImage: optimizedCover,
+        });
         const chapters = await loadBookChapters(currentUser.uid, savedBook.id);
         setActiveBook(savedBook);
         setActiveChapters(chapters);

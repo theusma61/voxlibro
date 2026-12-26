@@ -22,6 +22,7 @@ export interface BookRecord {
   totalSegments: number;
   totalWords: number;
   coverHue: number;
+  coverImage?: string;
   currentChapterIndex: number;
   currentSegmentIndex: number;
   playbackRate: number;
@@ -56,6 +57,7 @@ export interface ParsedBookDraft {
   totalSegments: number;
   totalWords: number;
   coverHue: number;
+  coverImage?: string;
 }
 
 export interface DirectedSegmentCue {
