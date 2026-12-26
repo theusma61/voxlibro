@@ -1,0 +1,17 @@
+{
+  "name": "VoxLibro — Audiolivros com IA",
+  "short_name": "VoxLibro",
+  "description": "Ouça seus livros EPUB e PDF com vozes realistas, entonação dirigida por IA e exportação de audiolivros.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#B8502C",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,254 @@
+{
+  "entities": {
+    "Book": {
+      "title": "Book",
+      "description": "Metadata and reading progress for an imported EPUB, PDF, TXT, or Markdown book owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the book owner.",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the book.",
+          "maxLength": 240
+        },
+        "author": {
+          "type": "string",
+          "description": "Author name.",
+          "maxLength": 160
+        },
+        "sourceFormat": {
+          "type": "string",
+          "description": "Original file format (epub, pdf, txt, md).",
+          "pattern": "^(epub|pdf|txt|md)$"
+        },
+        "language": {
+          "type": "string",
+          "description": "BCP-47 language code for narration (e.g., pt-BR, en-US).",
+          "maxLength": 20
+        },
+        "chapterCount": {
+          "type": "number",
+          "description": "Total number of chapters in the book."
+        },
+        "totalSegments": {
+          "type": "number",
+          "description": "Total number of narration segments across all chapters."
+        },
+        "totalWords": {
+          "type": "number",
+          "description": "Estimated total word count."
+        },
+        "coverHue": {
+          "type": "number",
+          "description": "Deterministic editorial cover color hue (0-360)."
+        },
+        "currentChapterIndex": {
+          "type": "number",
+          "description": "Zero-based index of the last read chapter."
+        },
+        "currentSegmentIndex": {
+          "type": "number",
+          "description": "Zero-based index of the last read segment within the chapter."
+        },
+        "playbackRate": {
+          "type": "number",
+          "description": "Per-book preferred playback speed (0.5 to 2.5)."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 last-update timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "author",
+        "sourceFormat",
+        "language",
+        "chapterCount",
+        "totalSegments",
+        "totalWords",
+        "coverHue",
+        "currentChapterIndex",
+        "currentSegmentIndex",
+        "playbackRate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Chapter": {
+      "title": "Chapter",
+      "description": "Structured chapter content and optional AI-directed narration cues for a book.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the chapter owner.",
+          "maxLength": 128
+        },
+        "bookId": {
+          "type": "string",
+          "description": "Document ID of the parent book.",
+          "maxLength": 128
+        },
+        "index": {
+          "type": "number",
+          "description": "Zero-based chapter ordering index."
+        },
+        "title": {
+          "type": "string",
+          "description": "Chapter heading or title.",
+          "maxLength": 240
+        },
+        "segments": {
+          "type": "array",
+          "description": "Ordered narration segments containing text, optional speaker, and optional style direction."
+        },
+        "directed": {
+          "type": "boolean",
+          "description": "Whether an LLM director has annotated intonation cues for this chapter."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 creation timestamp.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 last-update timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "bookId",
+        "index",
+        "title",
+        "segments",
+        "directed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Non-secret narration, voice, provider, and reader typography preferences per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128
+        },
+        "ttsProvider": {
+          "type": "string",
+          "description": "Selected TTS backend (gemini, edge, openai-compatible, browser).",
+          "pattern": "^(gemini|edge|openai-compatible|browser)$"
+        },
+        "ttsModel": {
+          "type": "string",
+          "description": "TTS model identifier.",
+          "maxLength": 120
+        },
+        "voiceName": {
+          "type": "string",
+          "description": "Primary narrator voice name.",
+          "maxLength": 80
+        },
+        "secondaryVoiceName": {
+          "type": "string",
+          "description": "Secondary voice for dialogues when multi-voice direction is enabled.",
+          "maxLength": 80
+        },
+        "llmProvider": {
+          "type": "string",
+          "description": "Selected LLM narration director (gemini, ollama, none).",
+          "pattern": "^(gemini|ollama|none)$"
+        },
+        "llmModel": {
+          "type": "string",
+          "description": "LLM model identifier for narration direction.",
+          "maxLength": 120
+        },
+        "ollamaBaseUrl": {
+          "type": "string",
+          "description": "Optional Ollama server URL (local or tunneled).",
+          "maxLength": 240
+        },
+        "customTtsBaseUrl": {
+          "type": "string",
+          "description": "Optional OpenAI-compatible TTS server URL (e.g., VoiceStudio or Kokoro-FastAPI).",
+          "maxLength": 240
+        },
+        "enableDirection": {
+          "type": "boolean",
+          "description": "Whether to run LLM intonation and dialogue direction before synthesis."
+        },
+        "narrationStyle": {
+          "type": "string",
+          "description": "Global stylistic prompt for narrator tone (e.g., natural audiobook, dramatic, calm).",
+          "maxLength": 240
+        },
+        "theme": {
+          "type": "string",
+          "description": "Reader visual theme (paper, sepia, ink).",
+          "pattern": "^(paper|sepia|ink)$"
+        },
+        "fontSize": {
+          "type": "number",
+          "description": "Reader font size in pixels (14 to 28)."
+        },
+        "playbackRate": {
+          "type": "number",
+          "description": "Default playback speed (0.5 to 2.5)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 last-update timestamp.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "ttsProvider",
+        "ttsModel",
+        "voiceName",
+        "secondaryVoiceName",
+        "llmProvider",
+        "llmModel",
+        "ollamaBaseUrl",
+        "customTtsBaseUrl",
+        "enableDirection",
+        "narrationStyle",
+        "theme",
+        "fontSize",
+        "playbackRate",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/books/{bookId}": {
+      "schema": "Book",
+      "description": "User-owned book metadata and reading progress."
+    },
+    "/chapters/{chapterId}": {
+      "schema": "Chapter",
+      "description": "User-owned structured chapter text and narration cues."
+    },
+    "/userSettings/{userId}": {
+      "schema": "UserSettings",
+      "description": "Per-user non-secret narration, AI provider, and typography settings."
+    }
+  }
+}

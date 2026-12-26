@@ -1,0 +1,235 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection books (ID: auto-generated) -> fields: ownerId: string (required, immutable, 1..128),
+//   title: string (1..240), author: string (1..160), sourceFormat: enum('epub'|'pdf'|'txt'|'md', immutable),
+//   language: string (2..20), chapterCount: number (1..500, immutable), totalSegments: number (1..50000, immutable),
+//   totalWords: number (1..2000000, immutable), coverHue: number (0..360, immutable),
+//   currentChapterIndex: number (0..499), currentSegmentIndex: number (0..50000),
+//   playbackRate: number (0.5..2.5), createdAt: string (10..40, immutable), updatedAt: string (10..40).
+// - Collection chapters (ID: auto-generated) -> fields: ownerId: string (required, immutable, 1..128),
+//   bookId: string (required, immutable, 1..128, must reference existing book owned by caller),
+//   index: number (0..499, immutable), title: string (1..240), segments: list (1..600),
+//   directed: bool, createdAt: string (10..40, immutable), updatedAt: string (10..40).
+// - Collection userSettings (ID: {userId} == auth.uid) -> fields: ownerId: string (required, immutable, == userId),
+//   ttsProvider: enum('gemini'|'edge'|'openai-compatible'|'browser'), ttsModel: string (<=120),
+//   voiceName: string (<=80), secondaryVoiceName: string (<=80),
+//   llmProvider: enum('gemini'|'ollama'|'none'), llmModel: string (<=120),
+//   ollamaBaseUrl: string (empty or http/https URL, <=240), customTtsBaseUrl: string (empty or http/https URL, <=240),
+//   enableDirection: bool, narrationStyle: string (<=240), theme: enum('paper'|'sepia'|'ink'),
+//   fontSize: number (14..28), playbackRate: number (0.5..2.5), updatedAt: string (10..40).
+//
+// Access Matrix:
+// - books/{bookId}: get/list/delete -> owner only (resource.data.ownerId == request.auth.uid);
+//   create -> authenticated owner binding ownerId == request.auth.uid + isValidBook;
+//   update -> owner only, immutable metadata locked, mutable: [currentChapterIndex, currentSegmentIndex, playbackRate, title, author, language, updatedAt] + isValidBook.
+// - chapters/{chapterId}: get/list/delete -> owner only (resource.data.ownerId == request.auth.uid);
+//   create -> authenticated owner binding ownerId == request.auth.uid, verified parent book ownership + isValidChapter;
+//   update -> owner only, immutable [ownerId, bookId, index, createdAt], mutable: [segments, directed, title, updatedAt] + isValidChapter.
+// - userSettings/{userId}: get/delete -> owner only (request.auth.uid == userId); list -> denied;
+//   create/update -> owner only, ownerId == userId immutable + isValidUserSettings.
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isIsoTimestampString(val) {
+      return val is string && val.size() >= 10 && val.size() <= 40;
+    }
+
+    function isValidOptionalHttpUrl(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (val == '' || val.matches('^https://.*') || val.matches('^http://.*'));
+    }
+
+    function isValidBook(data) {
+      let allowed = [
+        'ownerId',
+        'title',
+        'author',
+        'sourceFormat',
+        'language',
+        'chapterCount',
+        'totalSegments',
+        'totalWords',
+        'coverHue',
+        'currentChapterIndex',
+        'currentSegmentIndex',
+        'playbackRate',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, allowed)
+        && hasOnlyAllowedFields(data, allowed)
+        && isNonEmptyString(data.ownerId, 128)
+        && isNonEmptyString(data.title, 240)
+        && isNonEmptyString(data.author, 160)
+        && data.sourceFormat in ['epub', 'pdf', 'txt', 'md']
+        && data.language is string && data.language.size() >= 2 && data.language.size() <= 20
+        && data.chapterCount is number && data.chapterCount >= 1 && data.chapterCount <= 500
+        && data.totalSegments is number && data.totalSegments >= 1 && data.totalSegments <= 50000
+        && data.totalWords is number && data.totalWords >= 1 && data.totalWords <= 2000000
+        && data.coverHue is number && data.coverHue >= 0 && data.coverHue <= 360
+        && data.currentChapterIndex is number && data.currentChapterIndex >= 0 && data.currentChapterIndex < data.chapterCount
+        && data.currentSegmentIndex is number && data.currentSegmentIndex >= 0 && data.currentSegmentIndex <= 50000
+        && data.playbackRate is number && data.playbackRate >= 0.5 && data.playbackRate <= 2.5
+        && isIsoTimestampString(data.createdAt)
+        && isIsoTimestampString(data.updatedAt);
+    }
+
+    function isValidChapter(data) {
+      let allowed = [
+        'ownerId',
+        'bookId',
+        'index',
+        'title',
+        'segments',
+        'directed',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, allowed)
+        && hasOnlyAllowedFields(data, allowed)
+        && isNonEmptyString(data.ownerId, 128)
+        && isNonEmptyString(data.bookId, 128)
+        && data.index is number && data.index >= 0 && data.index < 500
+        && isNonEmptyString(data.title, 240)
+        && data.segments is list && data.segments.size() >= 1 && data.segments.size() <= 600
+        && data.directed is bool
+        && isIsoTimestampString(data.createdAt)
+        && isIsoTimestampString(data.updatedAt);
+    }
+
+    function isValidUserSettings(data) {
+      let allowed = [
+        'ownerId',
+        'ttsProvider',
+        'ttsModel',
+        'voiceName',
+        'secondaryVoiceName',
+        'llmProvider',
+        'llmModel',
+        'ollamaBaseUrl',
+        'customTtsBaseUrl',
+        'enableDirection',
+        'narrationStyle',
+        'theme',
+        'fontSize',
+        'playbackRate',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, allowed)
+        && hasOnlyAllowedFields(data, allowed)
+        && isNonEmptyString(data.ownerId, 128)
+        && data.ttsProvider in ['gemini', 'edge', 'openai-compatible', 'browser']
+        && isBoundedString(data.ttsModel, 120)
+        && isBoundedString(data.voiceName, 80)
+        && isBoundedString(data.secondaryVoiceName, 80)
+        && data.llmProvider in ['gemini', 'ollama', 'none']
+        && isBoundedString(data.llmModel, 120)
+        && isValidOptionalHttpUrl(data.ollamaBaseUrl, 240)
+        && isValidOptionalHttpUrl(data.customTtsBaseUrl, 240)
+        && data.enableDirection is bool
+        && isBoundedString(data.narrationStyle, 240)
+        && data.theme in ['paper', 'sepia', 'ink']
+        && data.fontSize is number && data.fontSize >= 14 && data.fontSize <= 28
+        && data.playbackRate is number && data.playbackRate >= 0.5 && data.playbackRate <= 2.5
+        && isIsoTimestampString(data.updatedAt);
+    }
+
+    match /books/{bookId} {
+      allow get, list: if isDocOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidBook(request.resource.data);
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged([
+          'ownerId',
+          'sourceFormat',
+          'chapterCount',
+          'totalSegments',
+          'totalWords',
+          'coverHue',
+          'createdAt'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'currentChapterIndex',
+          'currentSegmentIndex',
+          'playbackRate',
+          'title',
+          'author',
+          'language',
+          'updatedAt'
+        ])
+        && isValidBook(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    match /chapters/{chapterId} {
+      allow get, list: if isDocOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidChapter(request.resource.data)
+        && exists(/databases/$(database)/documents/books/$(request.resource.data.bookId))
+        && get(/databases/$(database)/documents/books/$(request.resource.data.bookId)).data.ownerId == request.auth.uid;
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'bookId', 'index', 'createdAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'segments',
+          'directed',
+          'title',
+          'updatedAt'
+        ])
+        && isValidChapter(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    match /userSettings/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidUserSettings(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidUserSettings(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
