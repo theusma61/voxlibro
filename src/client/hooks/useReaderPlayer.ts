@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BookRecord, ChapterRecord, NarrationSegment } from '../../shared/domain/book';
-import type { LocalSecretCredentials, UserAiSettings } from '../../shared/domain/settings';
+import {
+  resolveVoiceForSegment,
+  type LocalSecretCredentials,
+  type UserAiSettings,
+} from '../../shared/domain/settings';
 import {
   buildAudioCacheKey,
   getCachedAudioBlob,
@@ -12,6 +16,7 @@ import {
 } from '../audio/seamless-stitcher';
 import { createSilentWavBlobUrl } from '../audio/silent-keepalive';
 import { getCoverMimeType } from '../lib/cover-image';
+import { formatFriendlyError } from '../lib/error-messages';
 import { synthesizeSegmentAudio } from '../services/api-client';
 
 export type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
@@ -26,6 +31,8 @@ export interface ReaderPlayerState {
   playbackRate: number;
   lockScreenSpeedEnabled: boolean;
   playSegment: (chapterIdx: number, segmentIdx: number) => void;
+  unlockForAutoPlay: (bookId: string) => void;
+  cancelAutoPlay: () => void;
   togglePlayPause: () => void;
   stepSegment: (delta: number) => void;
   stepChapter: (delta: number) => void;
@@ -62,8 +69,10 @@ export function useReaderPlayer(params: {
   credentials: LocalSecretCredentials;
   hasServerGeminiKey: boolean;
   onProgressChange?: (chapterIndex: number, segmentIndex: number, playbackRate: number) => void;
+  onNotice?: (message: string) => void;
 }): ReaderPlayerState {
-  const { book, chapters, settings, credentials, hasServerGeminiKey, onProgressChange } = params;
+  const { book, chapters, settings, credentials, hasServerGeminiKey, onProgressChange, onNotice } =
+    params;
 
   const [chapterIndex, setChapterIndex] = useState(book?.currentChapterIndex ?? 0);
   const [segmentIndex, setSegmentIndex] = useState(book?.currentSegmentIndex ?? 0);
@@ -98,6 +107,9 @@ export function useReaderPlayer(params: {
   const statusRef = useRef(status);
   const bookRef = useRef(book);
   const chaptersRef = useRef(chapters);
+  const pendingAutoPlayBookIdRef = useRef<string | null>(null);
+  const edgeFallbackToBrowserRef = useRef(false);
+  const playSegmentRef = useRef<(chIdx: number, segIdx: number) => void>(() => undefined);
 
   chapterIndexRef.current = chapterIndex;
   segmentIndexRef.current = segmentIndex;
@@ -233,8 +245,28 @@ export function useReaderPlayer(params: {
     setMediaSessionState('paused');
   }, [setMediaSessionState]);
 
+  // Reset Edge -> Browser session fallback whenever user explicitly changes TTS settings
+  useEffect(() => {
+    edgeFallbackToBrowserRef.current = false;
+  }, [
+    settings.ttsProvider,
+    settings.ttsModel,
+    settings.voiceName,
+    settings.secondaryVoiceName,
+  ]);
+
   // Reset when switching books or changing provider/voice
   useEffect(() => {
+    const isAutoPlayingThisBook =
+      Boolean(book?.id) && pendingAutoPlayBookIdRef.current === book?.id;
+    if (isAutoPlayingThisBook) {
+      playTokenRef.current += 1;
+      clearTracksAndMemory();
+      setBufferedAheadCount(0);
+      setErrorMessage(null);
+      setStatus('loading');
+      return;
+    }
     stopPlayback();
     clearTracksAndMemory();
     setBufferedAheadCount(0);
@@ -291,15 +323,15 @@ export function useReaderPlayer(params: {
       if (credentials.geminiApiKey.trim() || hasServerGeminiKey) return 'gemini';
       return 'browser';
     }
+    if (settings.ttsProvider === 'edge' && edgeFallbackToBrowserRef.current) {
+      return 'browser';
+    }
     return settings.ttsProvider;
   }, [settings.ttsProvider, credentials.geminiApiKey, hasServerGeminiKey]);
 
   const getCacheKey = useCallback(
     (targetBook: BookRecord, segment: NarrationSegment): string => {
-      const voice =
-        segment.speaker === 'dialogue' && settings.secondaryVoiceName
-          ? settings.secondaryVoiceName
-          : settings.voiceName;
+      const voice = resolveVoiceForSegment(settings, segment.speaker, targetBook.language);
       return buildAudioCacheKey({
         bookId: targetBook.id,
         segmentId: segment.id,
@@ -309,7 +341,7 @@ export function useReaderPlayer(params: {
         styleHint: segment.styleHint,
       });
     },
-    [settings.ttsProvider, settings.ttsModel, settings.voiceName, settings.secondaryVoiceName]
+    [settings]
   );
 
   const collectPointersFrom = useCallback(
@@ -675,10 +707,21 @@ export function useReaderPlayer(params: {
             isHoldingSilenceRef.current = false;
             audio.loop = false;
             audio.pause();
+            if (
+              settings.ttsProvider === 'edge' &&
+              !edgeFallbackToBrowserRef.current &&
+              typeof window !== 'undefined' &&
+              'speechSynthesis' in window
+            ) {
+              edgeFallbackToBrowserRef.current = true;
+              onNotice?.('Voz online instável — usando a voz do aparelho temporariamente.');
+              playSegmentRef.current(nextPtr.chapterIndex, nextPtr.segmentIndex);
+              return;
+            }
             setStatus('error');
             setMediaSessionState('paused');
             setErrorMessage(
-              error instanceof Error ? error.message : 'Erro ao carregar próximo trecho.'
+              formatFriendlyError(error, 'Não foi possível carregar o próximo trecho.')
             );
           });
       };
@@ -704,7 +747,7 @@ export function useReaderPlayer(params: {
           setMediaSessionState('paused');
           setErrorMessage(
             error instanceof Error
-              ? `Não foi possível iniciar o áudio: ${error.message}`
+              ? 'Toque em Play para liberar a reprodução de áudio neste navegador.'
               : 'Toque em Play para liberar a reprodução de áudio neste navegador.'
           );
         });
@@ -715,11 +758,13 @@ export function useReaderPlayer(params: {
       getAudioElement,
       getNextPointerAfter,
       getSilentLoopUrl,
+      onNotice,
       onProgressChange,
       primeNextBlockAfterTrack,
       recomputeBufferedCount,
       revokeTrack,
       setMediaSessionState,
+      settings.ttsProvider,
       stopPlayback,
       syncMediaSessionMetadata,
       syncMediaSessionPosition,
@@ -756,13 +801,16 @@ export function useReaderPlayer(params: {
         if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
           setStatus('error');
           setErrorMessage(
-            'Seu navegador não suporta síntese de voz local. Escolha Edge Neural (gratuito) ou Gemini em Configurações.'
+            'Seu navegador não suporta leitura por voz offline. Escolha outra opção em Vozes e narração.'
           );
           return;
         }
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(segment.text);
-        utterance.lang = targetBook.language || 'pt-BR';
+        const bookLang = targetBook.language || 'pt-BR';
+        const langPrefix = bookLang.toLowerCase();
+        const baseLang = langPrefix.split('-')[0];
+        utterance.lang = bookLang;
         utterance.rate = playbackRateRef.current;
         const voices = window.speechSynthesis.getVoices();
         const chosenVoiceName =
@@ -775,10 +823,11 @@ export function useReaderPlayer(params: {
             : undefined) ||
           voices.find(
             (v) =>
-              v.lang.toLowerCase().startsWith('pt-br') &&
-              /google|natural|luciana|francisca/i.test(v.name)
+              v.lang.toLowerCase().startsWith(langPrefix) &&
+              /google|natural|luciana|francisca|samantha|ava|andrew/i.test(v.name)
           ) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith('pt'));
+          voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix)) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(baseLang));
         if (selectedVoice) {
           utterance.voice = selectedVoice;
           utterance.lang = selectedVoice.lang;
@@ -804,7 +853,7 @@ export function useReaderPlayer(params: {
             return;
           }
           setStatus('error');
-          setErrorMessage('Falha na voz do navegador.');
+          setErrorMessage('Não foi possível reproduzir com a voz do aparelho.');
         };
 
         setStatus('loading');
@@ -887,10 +936,21 @@ export function useReaderPlayer(params: {
           isHoldingSilenceRef.current = false;
           audio.loop = false;
           audio.pause();
+          if (
+            settings.ttsProvider === 'edge' &&
+            !edgeFallbackToBrowserRef.current &&
+            typeof window !== 'undefined' &&
+            'speechSynthesis' in window
+          ) {
+            edgeFallbackToBrowserRef.current = true;
+            onNotice?.('Voz online instável — usando a voz do aparelho temporariamente.');
+            playSegmentRef.current(chIdx, segIdx);
+            return;
+          }
           setStatus('error');
           setMediaSessionState('paused');
           setErrorMessage(
-            error instanceof Error ? error.message : 'Erro ao gerar áudio para este trecho.'
+            formatFriendlyError(error, 'Não foi possível gerar o áudio para este trecho.')
           );
         });
     },
@@ -902,16 +962,22 @@ export function useReaderPlayer(params: {
       getNextPointerAfter,
       getSilentLoopUrl,
       mountAndPlayTrack,
+      onNotice,
       onProgressChange,
       resolveEffectiveProvider,
       resolveSegmentBlob,
       revokeTrack,
       setMediaSessionState,
+      settings.secondaryVoiceName,
+      settings.ttsProvider,
+      settings.voiceName,
       stopPlayback,
       syncMediaSessionMetadata,
       syncMediaSessionPosition,
     ]
   );
+
+  playSegmentRef.current = playSegmentInternal;
 
   const togglePlayPause = useCallback(() => {
     const currentStatus = statusRef.current;
@@ -1074,10 +1140,50 @@ export function useReaderPlayer(params: {
   }, []);
 
   const stop = useCallback(() => {
+    pendingAutoPlayBookIdRef.current = null;
     stopPlayback();
     setStatus('idle');
     setMediaSessionState('none');
   }, [setMediaSessionState, stopPlayback]);
+
+  const unlockForAutoPlay = useCallback(
+    (bookId: string) => {
+      pendingAutoPlayBookIdRef.current = bookId;
+      getAudioContext();
+      if (resolveEffectiveProvider() !== 'browser') {
+        const audio = getAudioElement();
+        isHoldingSilenceRef.current = true;
+        audio.ontimeupdate = null;
+        audio.onended = null;
+        audio.onerror = null;
+        audio.onloadedmetadata = null;
+        audio.src = getSilentLoopUrl();
+        audio.loop = true;
+        audio.playbackRate = 1.0;
+        void audio.play().catch(() => undefined);
+      }
+      setErrorMessage(null);
+      setStatus('loading');
+    },
+    [getAudioContext, getAudioElement, getSilentLoopUrl, resolveEffectiveProvider]
+  );
+
+  const cancelAutoPlay = useCallback(() => {
+    pendingAutoPlayBookIdRef.current = null;
+    stopPlayback();
+    setStatus('idle');
+    setMediaSessionState('none');
+  }, [setMediaSessionState, stopPlayback]);
+
+  useEffect(() => {
+    if (!book || chapters.length === 0) return;
+    if (pendingAutoPlayBookIdRef.current !== book.id) return;
+    pendingAutoPlayBookIdRef.current = null;
+    const startCh = Math.min(Math.max(0, book.currentChapterIndex ?? 0), chapters.length - 1);
+    const maxSeg = Math.max(0, (chapters[startCh]?.segments.length ?? 1) - 1);
+    const startSeg = Math.min(Math.max(0, book.currentSegmentIndex ?? 0), maxSeg);
+    playSegmentInternal(startCh, startSeg);
+  }, [book, chapters, playSegmentInternal]);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -1140,6 +1246,8 @@ export function useReaderPlayer(params: {
     playbackRate,
     lockScreenSpeedEnabled,
     playSegment: (ch, seg) => playSegmentInternal(ch, seg),
+    unlockForAutoPlay,
+    cancelAutoPlay,
     togglePlayPause,
     stepSegment,
     stepChapter,

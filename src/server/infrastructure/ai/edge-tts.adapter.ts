@@ -164,8 +164,9 @@ export class EdgeTtsAdapter implements ITtsSynthesizerPort {
     }
 
     const detail = lastError instanceof Error ? lastError.message : 'erro desconhecido';
+    console.warn(`[EdgeTtsAdapter] Failed after retries for voice "${voice}": ${detail}`);
     throw new ProviderError(
-      `Falha ao sintetizar com Edge Neural TTS (${detail}). Tente novamente ou alterne para Gemini TTS.`,
+      'A voz online está instável neste momento. Tente novamente ou escolha outra voz em Vozes e narração.',
       502,
       true
     );

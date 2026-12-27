@@ -206,6 +206,7 @@ export function useVoicePreview() {
         language: params.language,
         settings: effectiveSettings,
         credentials: params.credentials,
+        explicitVoiceName: params.voiceName,
         signal: params.signal,
       });
 

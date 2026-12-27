@@ -3,11 +3,15 @@ import {
   createDefaultSettings,
   DEFAULT_EDGE_SECONDARY_VOICE,
   DEFAULT_EDGE_VOICE,
+  DEFAULT_ENGLISH_EDGE_VOICE,
+  DEFAULT_MULTILINGUAL_EDGE_SECONDARY_VOICE,
+  DEFAULT_SPANISH_EDGE_VOICE,
   EDGE_NEURAL_VOICES,
   findVoiceOption,
   GEMINI_VOICES,
   isDirectionEnabled,
   NARRATION_STYLE_PRESETS,
+  resolveVoiceForSegment,
   VOICE_PREVIEW_SCENES,
 } from '../src/shared/domain/settings.js';
 import { validateSettingsForPersistence } from '../src/shared/validation/schemas.js';
@@ -71,5 +75,33 @@ describe('free-first default settings', () => {
 
     expect(NARRATION_STYLE_PRESETS.some((p) => p.prompt === defaults.narrationStyle)).toBe(true);
     expect(VOICE_PREVIEW_SCENES.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('adapts default PT-BR Edge voices automatically for non-Portuguese books while preserving custom choices', () => {
+    const defaults = createDefaultSettings('user-1');
+
+    expect(resolveVoiceForSegment(defaults, 'narrator', 'pt-BR')).toBe(DEFAULT_EDGE_VOICE);
+    expect(resolveVoiceForSegment(defaults, 'dialogue', 'pt-BR')).toBe(DEFAULT_EDGE_SECONDARY_VOICE);
+
+    expect(resolveVoiceForSegment(defaults, 'narrator', 'en-US')).toBe(DEFAULT_ENGLISH_EDGE_VOICE);
+    expect(resolveVoiceForSegment(defaults, 'dialogue', 'en-US')).toBe(
+      DEFAULT_MULTILINGUAL_EDGE_SECONDARY_VOICE
+    );
+
+    expect(resolveVoiceForSegment(defaults, 'narrator', 'es-ES')).toBe(DEFAULT_SPANISH_EDGE_VOICE);
+    expect(resolveVoiceForSegment(defaults, 'dialogue', 'es-ES')).toBe(
+      DEFAULT_MULTILINGUAL_EDGE_SECONDARY_VOICE
+    );
+
+    // Other languages use multilingual Thalita + multilingual Andrew
+    expect(resolveVoiceForSegment(defaults, 'narrator', 'fr-FR')).toBe(DEFAULT_EDGE_VOICE);
+    expect(resolveVoiceForSegment(defaults, 'dialogue', 'fr-FR')).toBe(
+      DEFAULT_MULTILINGUAL_EDGE_SECONDARY_VOICE
+    );
+
+    // Explicit non-default user voice selection is preserved
+    const custom = { ...defaults, voiceName: 'pt-PT-DuarteNeural', secondaryVoiceName: 'pt-PT-RaquelNeural' };
+    expect(resolveVoiceForSegment(custom, 'narrator', 'en-US')).toBe('pt-PT-DuarteNeural');
+    expect(resolveVoiceForSegment(custom, 'dialogue', 'en-US')).toBe('pt-PT-RaquelNeural');
   });
 });

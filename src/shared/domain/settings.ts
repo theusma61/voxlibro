@@ -277,6 +277,9 @@ export const DEFAULT_GEMINI_TTS_MODEL = 'gemini-3.8-flash-tts';
 export const DEFAULT_GEMINI_LLM_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_EDGE_VOICE = 'pt-BR-ThalitaMultilingualNeural';
 export const DEFAULT_EDGE_SECONDARY_VOICE = 'pt-BR-AntonioNeural';
+export const DEFAULT_MULTILINGUAL_EDGE_SECONDARY_VOICE = 'en-US-AndrewMultilingualNeural';
+export const DEFAULT_ENGLISH_EDGE_VOICE = 'en-US-AvaMultilingualNeural';
+export const DEFAULT_SPANISH_EDGE_VOICE = 'es-ES-ElviraNeural';
 
 export const GEMINI_TTS_MODELS: readonly { id: string; label: string; description: string }[] = [
   {
@@ -362,6 +365,42 @@ export function findVoiceOption(
   const list =
     provider === 'edge' ? EDGE_NEURAL_VOICES : provider === 'gemini' ? GEMINI_VOICES : [];
   return list.find((v) => v.id === voiceId);
+}
+
+/**
+ * Resolves the effective voice ID for a segment. When the user is on the default PT-BR
+ * Edge Neural voices and opens a book in English, Spanish, or another non-Portuguese
+ * language, automatically adapts to compatible multilingual voices so new users get
+ * natural narration and dialogues without touching settings.
+ */
+export function resolveVoiceForSegment(
+  settings: Pick<UserAiSettings, 'ttsProvider' | 'voiceName' | 'secondaryVoiceName'>,
+  speaker: 'narrator' | 'dialogue',
+  bookLanguage?: string
+): string {
+  const rawVoice =
+    speaker === 'dialogue' && settings.secondaryVoiceName
+      ? settings.secondaryVoiceName
+      : settings.voiceName;
+
+  if (settings.ttsProvider !== 'edge') {
+    return rawVoice;
+  }
+
+  const lang = (bookLanguage ?? '').trim().toLowerCase();
+  if (!lang || lang.startsWith('pt')) {
+    return rawVoice;
+  }
+
+  if (speaker === 'dialogue' && rawVoice === DEFAULT_EDGE_SECONDARY_VOICE) {
+    return DEFAULT_MULTILINGUAL_EDGE_SECONDARY_VOICE;
+  }
+  if (speaker === 'narrator' && rawVoice === DEFAULT_EDGE_VOICE) {
+    if (lang.startsWith('en')) return DEFAULT_ENGLISH_EDGE_VOICE;
+    if (lang.startsWith('es')) return DEFAULT_SPANISH_EDGE_VOICE;
+  }
+
+  return rawVoice;
 }
 
 export function createDefaultSettings(ownerId = ''): UserAiSettings {

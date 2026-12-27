@@ -1,5 +1,9 @@
 import type { DirectedSegmentCue, NarrationSegment, ParsedBookDraft } from '../../shared/domain/book';
-import type { LocalSecretCredentials, UserAiSettings } from '../../shared/domain/settings';
+import {
+  resolveVoiceForSegment,
+  type LocalSecretCredentials,
+  type UserAiSettings,
+} from '../../shared/domain/settings';
 import { auth } from '../firebase/firebase';
 
 async function buildAuthHeaders(creds?: LocalSecretCredentials): Promise<Record<string, string>> {
@@ -99,15 +103,15 @@ export async function synthesizeSegmentAudio(params: {
   language: string;
   settings: UserAiSettings;
   credentials: LocalSecretCredentials;
+  explicitVoiceName?: string;
   signal?: AbortSignal;
 }): Promise<Blob> {
   const headers = await buildAuthHeaders(params.credentials);
   headers['Content-Type'] = 'application/json';
 
   const chosenVoice =
-    params.segment.speaker === 'dialogue' && params.settings.secondaryVoiceName
-      ? params.settings.secondaryVoiceName
-      : params.settings.voiceName;
+    params.explicitVoiceName ||
+    resolveVoiceForSegment(params.settings, params.segment.speaker, params.language);
 
   const response = await fetch('/api/narration/synthesize', {
     method: 'POST',

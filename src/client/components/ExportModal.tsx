@@ -1,6 +1,10 @@
 import { useRef, useState } from 'react';
 import type { BookRecord, ChapterRecord } from '../../shared/domain/book';
-import type { LocalSecretCredentials, UserAiSettings } from '../../shared/domain/settings';
+import {
+  resolveVoiceForSegment,
+  type LocalSecretCredentials,
+  type UserAiSettings,
+} from '../../shared/domain/settings';
 import {
   buildAudioCacheKey,
   getCachedAudioBlob,
@@ -12,6 +16,7 @@ import {
   formatTimestamp,
   type ExportAudioClip,
 } from '../audio/wav-compiler';
+import { formatFriendlyError } from '../lib/error-messages';
 import { synthesizeSegmentAudio } from '../services/api-client';
 import { Button } from './ui/button';
 import { Checkbox } from './ui/checkbox';
@@ -111,10 +116,7 @@ export function ExportModal({
             label: `${ch.title} — trecho ${segIdx + 1}/${ch.segments.length}`,
           });
 
-          const voice =
-            seg.speaker === 'dialogue' && settings.secondaryVoiceName
-              ? settings.secondaryVoiceName
-              : settings.voiceName;
+          const voice = resolveVoiceForSegment(settings, seg.speaker, book.language);
 
           const cacheKey = buildAudioCacheKey({
             bookId: book.id,
@@ -173,7 +175,7 @@ export function ExportModal({
         fileName: `${safeName || 'audiolivro'}.wav`,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao exportar audiolivro.');
+      setError(formatFriendlyError(err, 'Erro ao exportar audiolivro.'));
     } finally {
       setExporting(false);
       abortRef.current = null;

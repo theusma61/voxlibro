@@ -37,6 +37,7 @@ import {
 import { useAuth } from './hooks/useAuth';
 import { useReaderPlayer } from './hooks/useReaderPlayer';
 import { optimizeCoverDataUrl } from './lib/cover-image';
+import { formatFriendlyError } from './lib/error-messages';
 import {
   fetchServerHealth,
   parseUploadedDocument,
@@ -97,6 +98,7 @@ export function App() {
   const [showExport, setShowExport] = useState(false);
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
   const [pendingDeleteBook, setPendingDeleteBook] = useState<BookRecord | null>(null);
+  const [pendingDropFile, setPendingDropFile] = useState<File | null>(null);
 
   const openSettings = useCallback((tab: SettingsModalTab = 'voices') => {
     setSettingsInitialTab(tab);
@@ -120,7 +122,7 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => {
       setToastMessage(null);
       toastTimerRef.current = null;
-    }, 2800);
+    }, 3200);
   }, []);
 
   useEffect(() => {
@@ -185,7 +187,9 @@ export function App() {
       },
       (err) => {
         if (cancelled) return;
-        setAlertError(`Erro ao sincronizar biblioteca: ${err.message}`);
+        setAlertError(
+          formatFriendlyError(err, 'Não foi possível sincronizar sua biblioteca agora.')
+        );
         setBooksState((prev) =>
           prev.ownerId === uid
             ? { ...prev, loaded: true }
@@ -231,6 +235,7 @@ export function App() {
     credentials,
     hasServerGeminiKey,
     onProgressChange: handleProgressChange,
+    onNotice: showToast,
   });
 
   // Working Sleep Timer (countdown + end-of-chapter)
@@ -340,9 +345,7 @@ export function App() {
         setActiveChapters(chapters);
         return true;
       } catch (err) {
-        setAlertError(
-          err instanceof Error ? err.message : 'Erro ao carregar capítulos do livro.'
-        );
+        setAlertError(formatFriendlyError(err, 'Não foi possível carregar os capítulos do livro.'));
         return false;
       }
     },
@@ -359,16 +362,20 @@ export function App() {
 
   const handleResumeBook = useCallback(
     async (book: BookRecord) => {
-      if (activeBook?.id === book.id) {
+      if (activeBook?.id === book.id && activeChapters.length > 0) {
         player.togglePlayPause();
         return;
       }
+      // Unlock <audio> synchronously during this tap so playback starts immediately once chapters load
+      player.unlockForAutoPlay(book.id);
       const ok = await loadBookIntoSession(book);
       if (ok) {
         setView('reader');
+      } else {
+        player.cancelAutoPlay();
       }
     },
-    [activeBook?.id, loadBookIntoSession, player]
+    [activeBook?.id, activeChapters.length, loadBookIntoSession, player]
   );
 
   const handleExportBook = useCallback(
@@ -379,40 +386,60 @@ export function App() {
     [loadBookIntoSession]
   );
 
-  const handleUploadFile = useCallback(
-    async (file: File) => {
+  const executeBookUpload = useCallback(
+    async (file: File, userId: string) => {
       setAlertError(null);
-      let currentUser = authState.user;
-      if (!currentUser) {
-        currentUser = await authState.signIn();
-        if (!currentUser) return;
-      }
-
       setUploading(true);
       setUploadingFileName(file.name);
       try {
         const parsed = await parseUploadedDocument(file, 'pt-BR');
         const optimizedCover = await optimizeCoverDataUrl(parsed.coverImage);
-        const savedBook = await saveParsedBook(currentUser.uid, {
+        const savedBook = await saveParsedBook(userId, {
           ...parsed,
           coverImage: optimizedCover,
         });
-        const chapters = await loadBookChapters(currentUser.uid, savedBook.id);
+        const chapters = await loadBookChapters(userId, savedBook.id);
         setActiveBook(savedBook);
         setActiveChapters(chapters);
         setView('reader');
         showToast(`“${savedBook.title}” adicionado · ${savedBook.chapterCount} cap.`);
       } catch (err) {
-        setAlertError(
-          err instanceof Error ? err.message : 'Não foi possível importar este arquivo.'
-        );
+        setAlertError(formatFriendlyError(err, 'Não foi possível importar este arquivo.'));
       } finally {
         setUploading(false);
         setUploadingFileName(null);
       }
     },
-    [authState, showToast]
+    [showToast]
   );
+
+  const handleUploadFile = useCallback(
+    async (file: File) => {
+      setAlertError(null);
+      if (!authState.user) {
+        // Hold dropped file and request sign-in from a genuine button tap so popups aren't blocked
+        setPendingDropFile(file);
+        return;
+      }
+      await executeBookUpload(file, authState.user.uid);
+    },
+    [authState.user, executeBookUpload]
+  );
+
+  const handleSignInForImport = useCallback(async (): Promise<boolean> => {
+    setAlertError(null);
+    const user = await authState.signIn();
+    return Boolean(user);
+  }, [authState]);
+
+  const handleConfirmPendingDropSignIn = useCallback(async () => {
+    const file = pendingDropFile;
+    if (!file) return;
+    const user = await authState.signIn();
+    if (!user) return;
+    setPendingDropFile(null);
+    await executeBookUpload(file, user.uid);
+  }, [authState, executeBookUpload, pendingDropFile]);
 
   const handleConfirmDeleteBook = useCallback(async () => {
     const book = pendingDeleteBook;
@@ -430,7 +457,7 @@ export function App() {
       }
       showToast(`“${book.title}” removido`);
     } catch (err) {
-      setAlertError(err instanceof Error ? err.message : 'Erro ao remover o livro.');
+      setAlertError(formatFriendlyError(err, 'Não foi possível remover o livro.'));
     }
   }, [activeBook?.id, authState.user, pendingDeleteBook, player, showToast]);
 
@@ -457,9 +484,7 @@ export function App() {
         setShowSettings(false);
         showToast('Vozes e narração salvas');
       } catch (err) {
-        setAlertError(
-          err instanceof Error ? err.message : 'Não foi possível salvar configurações.'
-        );
+        setAlertError(formatFriendlyError(err, 'Não foi possível salvar suas configurações.'));
       } finally {
         setSavingSettings(false);
       }
@@ -521,9 +546,7 @@ export function App() {
       const cueCount = updatedSegments.filter((s) => s.styleHint || s.speaker === 'dialogue').length;
       showToast(`${chapter.title} dirigido · ${cueCount} notas`);
     } catch (err) {
-      setAlertError(
-        err instanceof Error ? err.message : 'Erro ao gerar direção de narração.'
-      );
+      setAlertError(formatFriendlyError(err, 'Não foi possível gerar a direção de narração.'));
     } finally {
       setDirectingChapter(false);
     }
@@ -565,7 +588,7 @@ export function App() {
                   <Button asChild size="sm">
                     <a href={authState.standaloneUrl} target="_blank" rel="noopener noreferrer">
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Open in Browser to Sign In</span>
+                      <span>Abrir no navegador para entrar</span>
                     </a>
                   </Button>
                 )}
@@ -639,6 +662,7 @@ export function App() {
           isDark={resolveIsDarkAppearance(prefs.libraryAppearance, systemPrefersDark)}
           onUpdatePrefs={handleUpdatePrefs}
           onUploadFile={(file) => void handleUploadFile(file)}
+          onSignInForImport={handleSignInForImport}
           onOpenBook={(book) => void handleOpenBook(book)}
           onResumeBook={(book) => void handleResumeBook(book)}
           onDeleteBook={(book) => setPendingDeleteBook(book)}
@@ -700,6 +724,32 @@ export function App() {
           onClose={() => setShowExport(false)}
         />
       )}
+
+      {/* Sign-in prompt when dropping a file while signed out */}
+      <Dialog
+        open={Boolean(pendingDropFile)}
+        onOpenChange={(open) => !open && setPendingDropFile(null)}
+      >
+        {pendingDropFile && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Entre para importar seu livro</DialogTitle>
+              <DialogDescription>
+                Entre com sua conta Google para salvar “{pendingDropFile.name}” na sua biblioteca e
+                sincronizar o progresso entre dispositivos.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setPendingDropFile(null)}>
+                Cancelar
+              </Button>
+              <Button onClick={() => void handleConfirmPendingDropSignIn()}>
+                Entrar com Google
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
       {/* Delete confirmation dialog */}
       <Dialog

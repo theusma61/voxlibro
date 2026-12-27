@@ -40,6 +40,24 @@ interface ReaderViewProps {
   onOpenExport: () => void;
 }
 
+const READER_HINT_STORAGE_KEY = 'voxlibro.reader.hint.dismissed.v1';
+
+function readHintDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(READER_HINT_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function persistHintDismissed(): void {
+  try {
+    window.localStorage.setItem(READER_HINT_STORAGE_KEY, '1');
+  } catch {
+    // Ignore restricted storage modes
+  }
+}
+
 export function ReaderView({
   book,
   chapters,
@@ -53,7 +71,20 @@ export function ReaderView({
   onOpenExport,
 }: ReaderViewProps) {
   const [tocOpen, setTocOpen] = useState(false);
+  const [hintDismissed, setHintDismissed] = useState<boolean>(() => readHintDismissed());
   const activeSegmentRef = useRef<HTMLButtonElement | null>(null);
+
+  const dismissHint = () => {
+    setHintDismissed(true);
+    persistHintDismissed();
+  };
+
+  useEffect(() => {
+    if (!hintDismissed && (player.status === 'playing' || player.status === 'loading')) {
+      setHintDismissed(true);
+      persistHintDismissed();
+    }
+  }, [hintDismissed, player.status]);
 
   const activeChapter = chapters[player.chapterIndex];
   const themeMeta = READER_THEMES[prefs.readerTheme];
@@ -318,6 +349,35 @@ export function ReaderView({
                 )}
               </header>
             </div>
+
+            {!hintDismissed && (
+              <div
+                className={cn(
+                  'mb-5',
+                  prefs.notesMode === 'margin' &&
+                    'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34em)_minmax(0,1fr)]'
+                )}
+              >
+                <div
+                  role="note"
+                  className={cn(
+                    'flex items-center justify-between gap-2 rounded-xl bg-[var(--fill)] px-3.5 py-2 font-sans text-[13px] leading-snug font-normal text-[var(--muted)]',
+                    prefs.notesMode === 'margin' && 'lg:col-start-2'
+                  )}
+                >
+                  <span>Toque em qualquer trecho para ouvir dali, ou use o player abaixo.</span>
+                  <button
+                    id="reader-dismiss-hint"
+                    type="button"
+                    onClick={dismissHint}
+                    aria-label="Dispensar dica"
+                    className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--fill-strong)] hover:text-[var(--fg)] transition-colors cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-[0.28em]">
               {activeChapter.segments.map((seg, idx) => {

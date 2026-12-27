@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Moon, MoreHorizontal, Pause, Play, Plus, Sun } from 'lucide-react';
+import { Loader2, Moon, MoreHorizontal, Pause, Play, Plus, Sun } from 'lucide-react';
 import type { BookRecord } from '../../shared/domain/book';
 import { SAMPLE_BOOK, SAMPLE_BOOK_ID } from '../../shared/domain/sample-book';
 import {
@@ -50,6 +50,7 @@ interface LibraryViewProps {
   isDark: boolean;
   onUpdatePrefs: (patch: Partial<ReaderPreferences>) => void;
   onUploadFile: (file: File) => void;
+  onSignInForImport: () => Promise<boolean>;
   onOpenBook: (book: BookRecord) => void;
   onResumeBook: (book: BookRecord) => void;
   onDeleteBook: (book: BookRecord) => void;
@@ -74,6 +75,7 @@ export function LibraryView({
   isDark,
   onUpdatePrefs,
   onUploadFile,
+  onSignInForImport,
   onOpenBook,
   onResumeBook,
   onDeleteBook,
@@ -86,6 +88,17 @@ export function LibraryView({
   const [dragging, setDragging] = useState(false);
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [detailBook, setDetailBook] = useState<BookRecord | null>(null);
+  const [readyToPickFile, setReadyToPickFile] = useState(false);
+
+  const handleImportClick = () => {
+    if (user) {
+      fileInputRef.current?.click();
+      return;
+    }
+    void onSignInForImport().then((signedIn) => {
+      if (signedIn) setReadyToPickFile(true);
+    });
+  };
 
   const allBooks = useMemo(() => {
     const hasSample = books.some((b) => b.id === SAMPLE_BOOK_ID);
@@ -229,7 +242,7 @@ export function LibraryView({
       <div className="mx-auto max-w-[1120px] pb-32">
         {/* Header */}
         <header className="flex items-end justify-between gap-2 sm:gap-4 px-5 pt-6 pb-2 sm:px-10 sm:pt-9 sm:pb-3">
-          <h1 className="min-w-0 truncate text-[25px] sm:text-[34px] font-bold leading-[1.05] tracking-[-0.024em]">
+          <h1 className="shrink-0 text-[22px] sm:text-[34px] font-bold leading-[1.05] tracking-[-0.024em]">
             Biblioteca
           </h1>
 
@@ -238,13 +251,25 @@ export function LibraryView({
               id="btn-import-book"
               variant="tinted"
               size="sm"
-              className="h-[34px] gap-1 px-2.5 sm:gap-2 sm:px-3.5 sm:pl-2.5"
+              className="h-[34px] gap-1 px-2 text-[13px] sm:gap-2 sm:px-3.5 sm:pl-2.5 sm:text-sm"
               disabled={uploading || authLoading}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={handleImportClick}
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
               <span>Importar</span>
             </Button>
+
+            {!authLoading && !user && (
+              <Button
+                id="btn-sign-in"
+                variant="secondary"
+                size="sm"
+                className="h-[34px] px-2.5 text-[13px] sm:px-3 sm:text-sm"
+                onClick={onSignIn}
+              >
+                <span>Entrar</span>
+              </Button>
+            )}
 
             <button
               id="btn-toggle-theme"
@@ -253,7 +278,11 @@ export function LibraryView({
               aria-label={isDark ? 'Ativar modo claro' : 'Ativar modo escuro'}
               aria-pressed={isDark}
               title={isDark ? 'Modo claro' : 'Modo escuro'}
-              className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[var(--fill)] text-[var(--fg)] hover:bg-[var(--fill-strong)] transition-colors cursor-pointer shrink-0"
+              className={
+                !authLoading && !user
+                  ? 'hidden sm:grid h-[34px] w-[34px] place-items-center rounded-full bg-[var(--fill)] text-[var(--fg)] hover:bg-[var(--fill-strong)] transition-colors cursor-pointer shrink-0'
+                  : 'grid h-[34px] w-[34px] place-items-center rounded-full bg-[var(--fill)] text-[var(--fg)] hover:bg-[var(--fill-strong)] transition-colors cursor-pointer shrink-0'
+              }
             >
               {isDark ? (
                 <Sun className="h-4 w-4" aria-hidden="true" />
@@ -283,8 +312,10 @@ export function LibraryView({
                         className="h-full w-full object-cover"
                         referrerPolicy="no-referrer"
                       />
+                    ) : userInitial ? (
+                      <span>{userInitial}</span>
                     ) : (
-                      <span>{userInitial ?? 'V'}</span>
+                      <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                     )}
                   </button>
                 </DropdownMenuTrigger>
@@ -355,6 +386,21 @@ export function LibraryView({
           </div>
         </header>
 
+        {/* Visible upload progress strip across grid/list & mobile */}
+        {uploading && (
+          <div className="px-5 pt-2 sm:px-10">
+            <div
+              role="status"
+              className="flex items-center gap-2.5 rounded-2xl bg-[var(--fill)] px-4 py-2.5 text-sm text-[var(--fg)]"
+            >
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent)]" aria-hidden="true" />
+              <span className="min-w-0 truncate">
+                Importando {uploadingFileName ? `“${uploadingFileName}”` : 'livro'}…
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Continue Listening / Reading */}
         {filter === 'all' && loading ? (
           <section
@@ -424,7 +470,7 @@ export function LibraryView({
                       ) : (
                         <>
                           <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                          <span>Continuar ouvindo</span>
+                          <span>{featuredPct > 0 ? 'Continuar ouvindo' : 'Ouvir agora'}</span>
                         </>
                       )}
                     </Button>
@@ -575,7 +621,7 @@ export function LibraryView({
                 <button
                   id="import-shelf-tile"
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={handleImportClick}
                   className="flex aspect-[2/3] w-full flex-col items-center justify-center gap-1.5 rounded-md border-[1.5px] border-dashed border-[var(--line-strong)] p-2 text-center text-[var(--muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_5%,transparent)] cursor-pointer"
                 >
                   <Plus className="h-5 w-5" aria-hidden="true" />
@@ -727,6 +773,33 @@ export function LibraryView({
             </DialogFooter>
           </DialogContent>
         )}
+      </Dialog>
+
+      {/* Post-sign-in file picker prompt so OS file dialog always opens from a direct click */}
+      <Dialog open={readyToPickFile} onOpenChange={setReadyToPickFile}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Conta conectada</DialogTitle>
+            <DialogDescription>
+              Agora escolha o arquivo do seu livro (EPUB, PDF, TXT ou MD) para adicionar à
+              biblioteca.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setReadyToPickFile(false)}>
+              Agora não
+            </Button>
+            <Button
+              id="btn-pick-book-after-signin"
+              onClick={() => {
+                setReadyToPickFile(false);
+                fileInputRef.current?.click();
+              }}
+            >
+              Escolher arquivo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
       </Dialog>
     </section>
   );
