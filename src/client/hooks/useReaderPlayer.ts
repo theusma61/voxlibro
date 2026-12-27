@@ -765,13 +765,24 @@ export function useReaderPlayer(params: {
         utterance.lang = targetBook.language || 'pt-BR';
         utterance.rate = playbackRateRef.current;
         const voices = window.speechSynthesis.getVoices();
-        const ptVoice =
+        const chosenVoiceName =
+          segment.speaker === 'dialogue' && settings.secondaryVoiceName
+            ? settings.secondaryVoiceName
+            : settings.voiceName;
+        const selectedVoice =
+          (chosenVoiceName
+            ? voices.find((v) => v.voiceURI === chosenVoiceName || v.name === chosenVoiceName)
+            : undefined) ||
           voices.find(
             (v) =>
               v.lang.toLowerCase().startsWith('pt-br') &&
               /google|natural|luciana|francisca/i.test(v.name)
-          ) || voices.find((v) => v.lang.toLowerCase().startsWith('pt'));
-        if (ptVoice) utterance.voice = ptVoice;
+          ) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith('pt'));
+        if (selectedVoice) {
+          utterance.voice = selectedVoice;
+          utterance.lang = selectedVoice.lang;
+        }
 
         utterance.onstart = () => {
           if (playTokenRef.current === token) {

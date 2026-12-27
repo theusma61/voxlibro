@@ -399,3 +399,47 @@
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
+
+/* Interactive voice audition bars (automatically disabled under prefers-reduced-motion) */
+.voice-card-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+.voice-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.voice-eq-bar {
+  width: 2.5px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: voice-eq-bounce 0.85s ease-in-out infinite alternate;
+}
+
+.voice-eq-bar:nth-child(1) {
+  height: 55%;
+  animation-delay: 0ms;
+}
+
+.voice-eq-bar:nth-child(2) {
+  height: 100%;
+  animation-delay: 180ms;
+}
+
+.voice-eq-bar:nth-child(3) {
+  height: 70%;
+  animation-delay: 340ms;
+}
+
+@keyframes voice-eq-bounce {
+  0% {
+    transform: scaleY(0.35);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}

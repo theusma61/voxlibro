@@ -3,7 +3,12 @@ import {
   createDefaultSettings,
   DEFAULT_EDGE_SECONDARY_VOICE,
   DEFAULT_EDGE_VOICE,
+  EDGE_NEURAL_VOICES,
+  findVoiceOption,
+  GEMINI_VOICES,
   isDirectionEnabled,
+  NARRATION_STYLE_PRESETS,
+  VOICE_PREVIEW_SCENES,
 } from '../src/shared/domain/settings.js';
 import { validateSettingsForPersistence } from '../src/shared/validation/schemas.js';
 
@@ -50,5 +55,21 @@ describe('free-first default settings', () => {
 
     expect(validated.llmProvider).toBe('ollama');
     expect(validated.enableDirection).toBe(true);
+  });
+
+  it('provides complete audition metadata, presets, and scenes for interactive voice selection', () => {
+    const defaults = createDefaultSettings('user-1');
+    expect(findVoiceOption('edge', DEFAULT_EDGE_VOICE)?.shortName).toBe('Thalita');
+    expect(findVoiceOption('gemini', 'Aoede')?.shortName).toBe('Aoede');
+    expect(findVoiceOption('browser', 'any')).toBeUndefined();
+
+    for (const voice of [...EDGE_NEURAL_VOICES, ...GEMINI_VOICES]) {
+      expect(voice.shortName.length).toBeGreaterThan(0);
+      expect(voice.sampleText.length).toBeGreaterThan(10);
+      expect(voice.recommendedFor.length).toBeGreaterThan(0);
+    }
+
+    expect(NARRATION_STYLE_PRESETS.some((p) => p.prompt === defaults.narrationStyle)).toBe(true);
+    expect(VOICE_PREVIEW_SCENES.length).toBeGreaterThanOrEqual(3);
   });
 });

@@ -2,72 +2,274 @@ export type TtsProviderId = 'gemini' | 'edge' | 'openai-compatible' | 'browser';
 export type LlmProviderId = 'gemini' | 'ollama' | 'none';
 export type ReaderTheme = 'paper' | 'sepia' | 'ink';
 
+export type VoiceLocaleGroup = 'pt-BR' | 'pt-PT' | 'en-US' | 'es-ES' | 'multi';
+
 export interface VoiceOption {
   id: string;
   label: string;
+  shortName: string;
+  locale: VoiceLocaleGroup;
+  localeLabel: string;
   tone: string;
   recommendedFor: string;
+  sampleText: string;
+}
+
+export interface NarrationStylePreset {
+  id: string;
+  label: string;
+  summary: string;
+  prompt: string;
+  sampleDirectionNote: string;
+}
+
+export interface VoicePreviewScene {
+  id: string;
+  label: string;
+  narratorText: string;
+  narratorHint: string;
+  dialogueText: string;
+  dialogueHint: string;
 }
 
 export const GEMINI_VOICES: readonly VoiceOption[] = [
-  { id: 'Kore', label: 'Kore', tone: 'Firme e expressiva', recommendedFor: 'Ficção literária e romances' },
-  { id: 'Aoede', label: 'Aoede', tone: 'Calorosa e fluida', recommendedFor: 'Narrativas envolventes e crônicas' },
-  { id: 'Charon', label: 'Charon', tone: 'Grave e informativa', recommendedFor: 'Não-ficção, história e ensaios' },
-  { id: 'Puck', label: 'Puck', tone: 'Leve e animada', recommendedFor: 'Diálogos vibrantes e contos' },
-  { id: 'Fenrir', label: 'Fenrir', tone: 'Intensa e dramática', recommendedFor: 'Suspense, mistério e aventura' },
-  { id: 'Orus', label: 'Orus', tone: 'Estável e serena', recommendedFor: 'Estudo, técnicos e leitura longa' },
-  { id: 'Leda', label: 'Leda', tone: 'Suave e intimista', recommendedFor: 'Poesia e leitura noturna' },
-  { id: 'Zephyr', label: 'Zephyr', tone: 'Clara e contemporânea', recommendedFor: 'Artigos e livros de negócios' },
+  {
+    id: 'Kore',
+    label: 'Kore',
+    shortName: 'Kore',
+    locale: 'multi',
+    localeLabel: 'Multilíngue',
+    tone: 'Firme e expressiva',
+    recommendedFor: 'Ficção literária e romances',
+    sampleText: 'A chuva tamborilava nas vidraças enquanto ela abria o caderno pela primeira vez.',
+  },
+  {
+    id: 'Aoede',
+    label: 'Aoede',
+    shortName: 'Aoede',
+    locale: 'multi',
+    localeLabel: 'Multilíngue',
+    tone: 'Calorosa e fluida',
+    recommendedFor: 'Narrativas envolventes e crônicas',
+    sampleText: 'Uma noite destas, vindo da cidade, encontrei no trem um rapaz que eu conhecia de vista.',
+  },
+  {
+    id: 'Charon',
+    label: 'Charon',
+    shortName: 'Charon',
+    locale: 'multi',
+    localeLabel: 'Multilíngue',
+    tone: 'Grave e informativa',
+    recommendedFor: 'Não-ficção, história e ensaios',
+    sampleText: 'Ao longo dos séculos, cada biblioteca preservou mais do que papel: guardou vozes inteiras.',
+  },
+  {
+    id: 'Puck',
+    label: 'Puck',
+    shortName: 'Puck',
+    locale: 'multi',
+    localeLabel: 'Multilíngue',
+    tone: 'Leve e animada',
+    recommendedFor: 'Diálogos vibrantes e contos',
+    sampleText: '— Não me diga que você realmente acreditou nessa história toda! — riu ele, fechando o mapa.',
+  },
+  {
+    id: 'Fenrir',
+    label: 'Fenrir',
+    shortName: 'Fenrir',
+    locale: 'multi',
+    localeLabel: 'Multilíngue',
+    tone: 'Intensa e dramática',
+    recommendedFor: 'Suspense, mistério e aventura',
+    sampleText: 'No corredor silencioso, o relógio parou exatamente quando a última luz se apagou.',
+  },
+  {
+    id: 'Orus',
+    label: 'Orus',
+    shortName: 'Orus',
+    locale: 'multi',
+    localeLabel: 'Multilíngue',
+    tone: 'Estável e serena',
+    recommendedFor: 'Estudo, técnicos e leitura longa',
+    sampleText: 'Compreender o ritmo de uma boa leitura depende tanto das pausas quanto das palavras.',
+  },
+  {
+    id: 'Leda',
+    label: 'Leda',
+    shortName: 'Leda',
+    locale: 'multi',
+    localeLabel: 'Multilíngue',
+    tone: 'Suave e intimista',
+    recommendedFor: 'Poesia e leitura noturna',
+    sampleText: 'A casa inteira descansava sob a luz baixa da varanda, entre lembranças antigas.',
+  },
+  {
+    id: 'Zephyr',
+    label: 'Zephyr',
+    shortName: 'Zephyr',
+    locale: 'multi',
+    localeLabel: 'Multilíngue',
+    tone: 'Clara e contemporânea',
+    recommendedFor: 'Artigos e livros de negócios',
+    sampleText: 'Pequenas decisões consistentes transformam projetos complexos em resultados duradouros.',
+  },
 ] as const;
 
 export const EDGE_NEURAL_VOICES: readonly VoiceOption[] = [
   {
     id: 'pt-BR-ThalitaMultilingualNeural',
     label: 'Thalita (PT-BR · Multilíngue)',
+    shortName: 'Thalita',
+    locale: 'pt-BR',
+    localeLabel: 'PT-BR · Multilíngue',
     tone: 'Muito natural e expressiva',
     recommendedFor: 'Melhor voz gratuita para livros em português',
+    sampleText: 'Uma noite destas, vindo da cidade, encontrei no trem um rapaz que eu conhecia de vista.',
   },
   {
     id: 'pt-BR-AntonioNeural',
     label: 'Antonio (PT-BR)',
+    shortName: 'Antonio',
+    locale: 'pt-BR',
+    localeLabel: 'PT-BR',
     tone: 'Masculina grave e equilibrada',
     recommendedFor: 'Audiolivros longos, não-ficção e diálogos masculinos',
+    sampleText: 'O meu fim evidente era atar as duas pontas da vida e restaurar na velhice a adolescência.',
   },
   {
     id: 'pt-BR-FranciscaNeural',
     label: 'Francisca (PT-BR)',
+    shortName: 'Francisca',
+    locale: 'pt-BR',
+    localeLabel: 'PT-BR',
     tone: 'Feminina calorosa e clara',
     recommendedFor: 'Ficção, crônicas e leitura diária',
+    sampleText: 'Na tarde tranquila da varanda, cada página virada trazia um novo detalhe daquela memória.',
   },
   {
     id: 'pt-PT-RaquelNeural',
     label: 'Raquel (PT-PT)',
+    shortName: 'Raquel',
+    locale: 'pt-PT',
+    localeLabel: 'PT-PT',
     tone: 'Português europeu suave',
     recommendedFor: 'Obras em português de Portugal',
+    sampleText: 'Pela janela aberta entrava a brisa do rio, enquanto o livro repousava sobre a mesa.',
   },
   {
     id: 'pt-PT-DuarteNeural',
     label: 'Duarte (PT-PT)',
+    shortName: 'Duarte',
+    locale: 'pt-PT',
+    localeLabel: 'PT-PT',
     tone: 'Português europeu firme',
     recommendedFor: 'Clássicos e ensaios em PT-PT',
+    sampleText: 'Há livros que nos acompanham pela vida inteira e mudam de sentido a cada nova leitura.',
   },
   {
     id: 'en-US-AndrewMultilingualNeural',
     label: 'Andrew (EN-US · Multilíngue)',
+    shortName: 'Andrew',
+    locale: 'en-US',
+    localeLabel: 'EN-US · Multilíngue',
     tone: 'Masculina natural',
     recommendedFor: 'Livros em inglês e termos técnicos',
+    sampleText: 'The evening train slowed down as the city lights began to shimmer across the river.',
   },
   {
     id: 'en-US-AvaMultilingualNeural',
     label: 'Ava (EN-US · Multilíngue)',
+    shortName: 'Ava',
+    locale: 'en-US',
+    localeLabel: 'EN-US · Multilíngue',
     tone: 'Feminina fluida',
     recommendedFor: 'Ficção e artigos em inglês',
+    sampleText: 'She turned the page slowly, listening to the quiet hum of rain against the window.',
   },
   {
     id: 'es-ES-ElviraNeural',
     label: 'Elvira (ES-ES)',
+    shortName: 'Elvira',
+    locale: 'es-ES',
+    localeLabel: 'ES-ES',
     tone: 'Espanhol natural',
     recommendedFor: 'Livros em espanhol',
+    sampleText: 'Aquella noche de verano, las páginas del viejo cuaderno volvieron a cobrar vida.',
+  },
+] as const;
+
+export const DEFAULT_NARRATION_STYLE =
+  'Narração de audiolivro literário em português brasileiro natural, com pausas dramáticas sutis, respiração realista e variação orgânica de entonação em diálogos.';
+
+export const NARRATION_STYLE_PRESETS: readonly NarrationStylePreset[] = [
+  {
+    id: 'literary',
+    label: 'Literário natural',
+    summary: 'Pausas sutis e variação orgânica em diálogos',
+    prompt: DEFAULT_NARRATION_STYLE,
+    sampleDirectionNote: 'Tom reflexivo, cadência pausada e íntima',
+  },
+  {
+    id: 'night',
+    label: 'Íntimo e noturno',
+    summary: 'Cadência calma e suave para leitura à noite',
+    prompt:
+      'Narração calma, suave e acolhedora para leitura noturna, com ritmo pausado, transições delicadas e entonação serena sem sobressaltos.',
+    sampleDirectionNote: 'Voz baixa e serena, desacelerando no final da frase',
+  },
+  {
+    id: 'theatrical',
+    label: 'Teatral e expressivo',
+    summary: 'Contraste marcado entre narrador e personagens',
+    prompt:
+      'Narração expressiva de audiolivro dramatizado, com forte contraste emocional entre narrador e personagens, pausas de suspense e ênfase viva nos diálogos.',
+    sampleDirectionNote: 'Ênfase dramática com pausa breve antes da resposta',
+  },
+  {
+    id: 'didactic',
+    label: 'Claro e didático',
+    summary: 'Dicção limpa para estudo, ensaios e não-ficção',
+    prompt:
+      'Narração clara, articulada e equilibrada para não-ficção e estudo, com cadência constante, ênfase nos conceitos-chave e pausas breves entre ideias.',
+    sampleDirectionNote: 'Ritmo estável e articulado destacando a ideia central',
+  },
+  {
+    id: 'brisk',
+    label: 'Ritmo ágil',
+    summary: 'Fluidez contínua e pausas enxutas',
+    prompt:
+      'Narração fluida, contemporânea e dinâmica, com pausas enxutas e energia constante para manter o ritmo envolvente sem perder a clareza.',
+    sampleDirectionNote: 'Cadência leve e conversacional, ritmo fluido',
+  },
+] as const;
+
+export const VOICE_PREVIEW_SCENES: readonly VoicePreviewScene[] = [
+  {
+    id: 'romance',
+    label: 'Romance',
+    narratorText:
+      'Uma noite destas, vindo da cidade para o Engenho Novo, encontrei no trem um rapaz que eu conhecia de vista.',
+    narratorHint: 'Tom reflexivo e caloroso, cadência literária natural.',
+    dialogueText: '— Continue — disse ele, fechando o caderno com um sorriso discreto.',
+    dialogueHint: 'Fala direta educada e natural.',
+  },
+  {
+    id: 'suspense',
+    label: 'Suspense',
+    narratorText:
+      'A lanterna tremeu sobre a escrivaninha antiga quando o envelope sem remetente deslizou do livro.',
+    narratorHint: 'Tom grave e contido, criando tensão suave.',
+    dialogueText: '— Ninguém deveria ter encontrado esta carta hoje — murmurou ela.',
+    dialogueHint: 'Voz baixa, tensa e urgente.',
+  },
+  {
+    id: 'nonfiction',
+    label: 'Não-ficção',
+    narratorText:
+      'Ouvir uma obra bem narrada transforma deslocamentos comuns em horas tranquilas de imersão.',
+    narratorHint: 'Tom claro, informativo e equilibrado.',
+    dialogueText: '— E cada capítulo ganha novo ritmo quando a voz acompanha o sentido do texto.',
+    dialogueHint: 'Tom conversacional e sereno.',
   },
 ] as const;
 
@@ -153,6 +355,15 @@ export function isDirectionEnabled(
   return Boolean(settings.enableDirection) && settings.llmProvider !== 'none';
 }
 
+export function findVoiceOption(
+  provider: TtsProviderId,
+  voiceId: string
+): VoiceOption | undefined {
+  const list =
+    provider === 'edge' ? EDGE_NEURAL_VOICES : provider === 'gemini' ? GEMINI_VOICES : [];
+  return list.find((v) => v.id === voiceId);
+}
+
 export function createDefaultSettings(ownerId = ''): UserAiSettings {
   return {
     ownerId,
@@ -165,8 +376,7 @@ export function createDefaultSettings(ownerId = ''): UserAiSettings {
     ollamaBaseUrl: 'http://localhost:11434',
     customTtsBaseUrl: 'http://localhost:3900/v1',
     enableDirection: false,
-    narrationStyle:
-      'Narração de audiolivro literário em português brasileiro natural, com pausas dramáticas sutis, respiração realista e variação orgânica de entonação em diálogos.',
+    narrationStyle: DEFAULT_NARRATION_STYLE,
     theme: 'paper',
     fontSize: 20,
     playbackRate: 1.0,

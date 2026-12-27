@@ -14,7 +14,7 @@ import { ExportModal } from './components/ExportModal';
 import { LibraryView } from './components/LibraryView';
 import { PlayerSheet, type SleepTimerMode } from './components/PlayerSheet';
 import { ReaderView } from './components/ReaderView';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsModalTab } from './components/SettingsModal';
 import { Button } from './components/ui/button';
 import {
   Dialog,
@@ -93,9 +93,15 @@ export function App() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [directingChapter, setDirectingChapter] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsModalTab>('voices');
   const [showExport, setShowExport] = useState(false);
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
   const [pendingDeleteBook, setPendingDeleteBook] = useState<BookRecord | null>(null);
+
+  const openSettings = useCallback((tab: SettingsModalTab = 'voices') => {
+    setSettingsInitialTab(tab);
+    setShowSettings(true);
+  }, []);
 
   const [alertError, setAlertError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -468,7 +474,7 @@ export function App() {
 
     if (!isDirectionEnabled(settings)) {
       showToast('Ative a direção de entonação em Vozes e narração');
-      setShowSettings(true);
+      openSettings('direction');
       return;
     }
 
@@ -521,7 +527,7 @@ export function App() {
     } finally {
       setDirectingChapter(false);
     }
-  }, [activeBook, activeChapters, authState.user, credentials, player.chapterIndex, settings, showToast]);
+  }, [activeBook, activeChapters, authState.user, credentials, openSettings, player.chapterIndex, settings, showToast]);
 
   const handleSignOut = useCallback(async () => {
     const uid = authState.user?.uid;
@@ -598,7 +604,7 @@ export function App() {
               className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"
             >
               <span>{player.errorMessage}</span>
-              <Button variant="secondary" size="sm" onClick={() => setShowSettings(true)}>
+              <Button variant="secondary" size="sm" onClick={() => openSettings('voices')}>
                 Vozes e narração
               </Button>
             </div>
@@ -637,7 +643,7 @@ export function App() {
           onResumeBook={(book) => void handleResumeBook(book)}
           onDeleteBook={(book) => setPendingDeleteBook(book)}
           onExportBook={(book) => void handleExportBook(book)}
-          onOpenSettings={() => setShowSettings(true)}
+          onOpenSettings={() => openSettings('voices')}
           onSignIn={() => void authState.signIn()}
           onSignOut={() => void handleSignOut()}
         />
@@ -664,7 +670,7 @@ export function App() {
           sleepTimerRemainingSec={sleepTimerRemainingSec}
           inReader={view === 'reader'}
           onCycleSleepTimer={handleCycleSleepTimer}
-          onOpenSettings={() => setShowSettings(true)}
+          onOpenSettings={() => openSettings('voices')}
           onOpenExport={() => setShowExport(true)}
           onGoReader={() => setView('reader')}
         />
@@ -673,6 +679,7 @@ export function App() {
       {showSettings && (
         <SettingsModal
           open={showSettings}
+          initialTab={settingsInitialTab}
           settings={settings}
           credentials={credentials}
           hasServerGeminiKey={hasServerGeminiKey}
