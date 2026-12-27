@@ -9,6 +9,7 @@ import {
   GEMINI_LLM_MODELS,
   GEMINI_TTS_MODELS,
   GEMINI_VOICES,
+  isDirectionEnabled,
   type LocalSecretCredentials,
   type UserAiSettings,
 } from '../../shared/domain/settings';
@@ -141,14 +142,44 @@ export function SettingsModal({
     }
   };
 
+  const directionEnabled = isDirectionEnabled(draft);
+  const needsGeminiKey =
+    draft.ttsProvider === 'gemini' || (directionEnabled && draft.llmProvider === 'gemini');
+
+  const handleToggleDirection = (checked: boolean) => {
+    if (!checked) {
+      setDraft({ ...draft, enableDirection: false, llmProvider: 'none' });
+      return;
+    }
+    setDraft({
+      ...draft,
+      enableDirection: true,
+      llmProvider: draft.llmProvider === 'none' ? 'gemini' : draft.llmProvider,
+      llmModel: draft.llmModel || DEFAULT_GEMINI_LLM_MODEL,
+    });
+  };
+
+  const handleLlmProviderChange = (nextProvider: UserAiSettings['llmProvider']) => {
+    if (nextProvider === 'none') {
+      setDraft({ ...draft, enableDirection: false, llmProvider: 'none' });
+      return;
+    }
+    setDraft({
+      ...draft,
+      enableDirection: true,
+      llmProvider: nextProvider,
+      llmModel: nextProvider === 'ollama' ? 'llama3.2' : DEFAULT_GEMINI_LLM_MODEL,
+    });
+  };
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent aria-labelledby="settings-title">
         <DialogHeader>
           <DialogTitle id="settings-title">Vozes e narração</DialogTitle>
           <DialogDescription>
-            Escolha o motor de voz e o modelo de direção de entonação. Chaves de API ficam salvas
-            somente neste dispositivo.
+            Escolha o motor de voz. O modo gratuito funciona sem chave de API; recursos opcionais
+            de IA salvam chaves somente neste dispositivo.
           </DialogDescription>
         </DialogHeader>
 
@@ -173,7 +204,7 @@ export function SettingsModal({
                 }
               >
                 <option value="edge">Edge Neural (gratuito, vozes PT-BR naturais)</option>
-                <option value="gemini">Gemini TTS (remoto, maior expressividade)</option>
+                <option value="gemini">Gemini TTS (requer chave, maior expressividade)</option>
                 <option value="openai-compatible">
                   TTS local / compatível com OpenAI (Kokoro, Orpheus, VoiceStudio)
                 </option>
@@ -230,7 +261,7 @@ export function SettingsModal({
               </>
             )}
 
-            {(draft.ttsProvider === 'gemini' || draft.llmProvider === 'gemini') && (
+            {needsGeminiKey && (
               <div className="space-y-1.5">
                 <FieldLabel htmlFor="gemini-api-key">Chave da API do Gemini</FieldLabel>
                 <Input
@@ -391,107 +422,106 @@ export function SettingsModal({
             <div className="flex items-center justify-between gap-4 rounded-xl bg-[var(--fill)] px-3.5 py-3">
               <div className="min-w-0">
                 <label htmlFor="toggle-ai-direction" className="text-sm font-medium cursor-pointer">
-                  Análise de diálogos e pausas
+                  Análise de diálogos e pausas por IA
                 </label>
                 <p className="mt-0.5 text-xs leading-relaxed text-[var(--muted)]">
-                  Identifica falas de personagens e orienta a prosódia antes da leitura.
+                  Opcional. Sem ela, o modo gratuito já separa narrador e diálogos automaticamente.
                 </p>
               </div>
               <Switch
                 id="toggle-ai-direction"
-                checked={draft.enableDirection}
-                onCheckedChange={(checked) => setDraft({ ...draft, enableDirection: checked })}
+                checked={directionEnabled}
+                onCheckedChange={handleToggleDirection}
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <FieldLabel htmlFor="llm-provider">Motor do diretor</FieldLabel>
-                <NativeSelect
-                  id="llm-provider"
-                  value={draft.llmProvider}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      llmProvider: e.target.value as UserAiSettings['llmProvider'],
-                      llmModel:
-                        e.target.value === 'ollama' ? 'llama3.2' : DEFAULT_GEMINI_LLM_MODEL,
-                    })
-                  }
-                >
-                  <option value="gemini">Gemini (remoto)</option>
-                  <option value="ollama">Ollama (local / túnel)</option>
-                  <option value="none">Desativado</option>
-                </NativeSelect>
-              </div>
+            {directionEnabled && (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="llm-provider">Motor do diretor</FieldLabel>
+                    <NativeSelect
+                      id="llm-provider"
+                      value={draft.llmProvider}
+                      onChange={(e) =>
+                        handleLlmProviderChange(e.target.value as UserAiSettings['llmProvider'])
+                      }
+                    >
+                      <option value="gemini">Gemini (requer chave)</option>
+                      <option value="ollama">Ollama (local / gratuito)</option>
+                      <option value="none">Desativado</option>
+                    </NativeSelect>
+                  </div>
 
-              {draft.llmProvider === 'gemini' && (
-                <div className="space-y-1.5">
-                  <FieldLabel htmlFor="gemini-llm-model">Modelo Gemini</FieldLabel>
-                  <NativeSelect
-                    id="gemini-llm-model"
-                    value={draft.llmModel}
-                    onChange={(e) => setDraft({ ...draft, llmModel: e.target.value })}
-                  >
-                    {llmModelOptions.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  {draft.llmProvider === 'gemini' && (
+                    <div className="space-y-1.5">
+                      <FieldLabel htmlFor="gemini-llm-model">Modelo Gemini</FieldLabel>
+                      <NativeSelect
+                        id="gemini-llm-model"
+                        value={draft.llmModel}
+                        onChange={(e) => setDraft({ ...draft, llmModel: e.target.value })}
+                      >
+                        {llmModelOptions.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                  )}
+
+                  {draft.llmProvider === 'ollama' && (
+                    <div className="space-y-1.5">
+                      <FieldLabel htmlFor="ollama-model">Modelo Ollama</FieldLabel>
+                      <Input
+                        id="ollama-model"
+                        value={draft.llmModel}
+                        onChange={(e) => setDraft({ ...draft, llmModel: e.target.value })}
+                        placeholder="llama3.2 / qwen2.5:7b"
+                      />
+                    </div>
+                  )}
                 </div>
-              )}
 
-              {draft.llmProvider === 'ollama' && (
+                {draft.llmProvider === 'ollama' && (
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="ollama-base-url">URL do servidor Ollama</FieldLabel>
+                    <Input
+                      id="ollama-base-url"
+                      type="url"
+                      value={draft.ollamaBaseUrl}
+                      onChange={(e) => setDraft({ ...draft, ollamaBaseUrl: e.target.value })}
+                      placeholder="https://meu-ollama.trycloudflare.com"
+                    />
+                    <p className="text-xs leading-relaxed text-[var(--muted)]">
+                      Exponha a porta 11434 via Cloudflare Tunnel ou Tailscale Funnel para uso remoto.
+                    </p>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
-                  <FieldLabel htmlFor="ollama-model">Modelo Ollama</FieldLabel>
-                  <Input
-                    id="ollama-model"
-                    value={draft.llmModel}
-                    onChange={(e) => setDraft({ ...draft, llmModel: e.target.value })}
-                    placeholder="llama3.2 / qwen2.5:7b"
+                  <FieldLabel htmlFor="narration-style">Estilo global de narração</FieldLabel>
+                  <Textarea
+                    id="narration-style"
+                    rows={2}
+                    maxLength={240}
+                    value={draft.narrationStyle}
+                    onChange={(e) => setDraft({ ...draft, narrationStyle: e.target.value })}
                   />
                 </div>
-              )}
-            </div>
 
-            {draft.llmProvider === 'ollama' && (
-              <div className="space-y-1.5">
-                <FieldLabel htmlFor="ollama-base-url">URL do servidor Ollama</FieldLabel>
-                <Input
-                  id="ollama-base-url"
-                  type="url"
-                  value={draft.ollamaBaseUrl}
-                  onChange={(e) => setDraft({ ...draft, ollamaBaseUrl: e.target.value })}
-                  placeholder="https://meu-ollama.trycloudflare.com"
-                />
-                <p className="text-xs leading-relaxed text-[var(--muted)]">
-                  Exponha a porta 11434 via Cloudflare Tunnel ou Tailscale Funnel para uso remoto.
-                </p>
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="narration-style">Estilo global de narração</FieldLabel>
-              <Textarea
-                id="narration-style"
-                rows={2}
-                maxLength={240}
-                value={draft.narrationStyle}
-                onChange={(e) => setDraft({ ...draft, narrationStyle: e.target.value })}
-              />
-            </div>
-
-            {draft.llmProvider !== 'none' && (
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={testingKind !== null}
-                onClick={() => void handleTest('llm')}
-              >
-                {testingKind === 'llm' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                <span>Testar diretor</span>
-              </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={testingKind !== null}
+                  onClick={() => void handleTest('llm')}
+                >
+                  {testingKind === 'llm' && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  )}
+                  <span>Testar diretor</span>
+                </Button>
+              </>
             )}
           </section>
 

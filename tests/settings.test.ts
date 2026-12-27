@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createDefaultSettings,
+  DEFAULT_EDGE_SECONDARY_VOICE,
+  DEFAULT_EDGE_VOICE,
+  isDirectionEnabled,
+} from '../src/shared/domain/settings.js';
+import { validateSettingsForPersistence } from '../src/shared/validation/schemas.js';
+
+describe('free-first default settings', () => {
+  it('defaults to Edge Neural TTS with AI direction disabled and no Gemini dependency', () => {
+    const defaults = createDefaultSettings('user-1');
+    expect(defaults.ttsProvider).toBe('edge');
+    expect(defaults.ttsModel).toBe('edge-neural');
+    expect(defaults.voiceName).toBe(DEFAULT_EDGE_VOICE);
+    expect(defaults.secondaryVoiceName).toBe(DEFAULT_EDGE_SECONDARY_VOICE);
+    expect(defaults.llmProvider).toBe('none');
+    expect(defaults.enableDirection).toBe(false);
+    expect(isDirectionEnabled(defaults)).toBe(false);
+  });
+
+  it('evaluates isDirectionEnabled strictly from both toggle and provider', () => {
+    expect(isDirectionEnabled({ enableDirection: true, llmProvider: 'gemini' })).toBe(true);
+    expect(isDirectionEnabled({ enableDirection: true, llmProvider: 'ollama' })).toBe(true);
+    expect(isDirectionEnabled({ enableDirection: true, llmProvider: 'none' })).toBe(false);
+    expect(isDirectionEnabled({ enableDirection: false, llmProvider: 'gemini' })).toBe(false);
+  });
+
+  it('normalizes invalid providers to free-first fallbacks and keeps enableDirection false for none', () => {
+    const base = createDefaultSettings('user-1');
+    const validated = validateSettingsForPersistence({
+      ...base,
+      ttsProvider: 'invalid' as unknown as typeof base.ttsProvider,
+      llmProvider: 'invalid' as unknown as typeof base.llmProvider,
+      enableDirection: true,
+    });
+
+    expect(validated.ttsProvider).toBe('edge');
+    expect(validated.llmProvider).toBe('none');
+    expect(validated.enableDirection).toBe(false);
+  });
+
+  it('preserves explicit Gemini or Ollama direction settings when enabled', () => {
+    const base = createDefaultSettings('user-1');
+    const validated = validateSettingsForPersistence({
+      ...base,
+      llmProvider: 'ollama',
+      enableDirection: true,
+    });
+
+    expect(validated.llmProvider).toBe('ollama');
+    expect(validated.enableDirection).toBe(true);
+  });
+});

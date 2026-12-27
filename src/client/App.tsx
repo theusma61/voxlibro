@@ -4,6 +4,7 @@ import type { BookRecord, ChapterRecord } from '../shared/domain/book';
 import { SAMPLE_BOOK, SAMPLE_BOOK_ID, SAMPLE_CHAPTERS } from '../shared/domain/sample-book';
 import {
   createDefaultSettings,
+  isDirectionEnabled,
   type LocalSecretCredentials,
   type UserAiSettings,
 } from '../shared/domain/settings';
@@ -438,7 +439,7 @@ export function App() {
         currentUser = await authState.signIn();
         if (!currentUser) {
           setShowSettings(false);
-          showToast('Chave salva neste dispositivo');
+          showToast('Preferências salvas neste dispositivo');
           return;
         }
       }
@@ -465,8 +466,8 @@ export function App() {
     const chapter = activeChapters[player.chapterIndex];
     if (!chapter) return;
 
-    if (settings.llmProvider === 'none') {
-      showToast('Ative um diretor de entonação em Vozes e narração');
+    if (!isDirectionEnabled(settings)) {
+      showToast('Ative a direção de entonação em Vozes e narração');
       setShowSettings(true);
       return;
     }
@@ -611,6 +612,7 @@ export function App() {
           chapters={activeChapters}
           player={player}
           prefs={prefs}
+          directionEnabled={isDirectionEnabled(settings)}
           directingChapter={directingChapter}
           onUpdatePrefs={handleUpdatePrefs}
           onBackLibrary={() => setView('library')}

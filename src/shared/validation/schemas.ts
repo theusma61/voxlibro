@@ -1,5 +1,14 @@
 import type { BookRecord, ChapterRecord, SourceFormat } from '../domain/book.js';
-import type { LlmProviderId, ReaderTheme, TtsProviderId, UserAiSettings } from '../domain/settings.js';
+import {
+  DEFAULT_EDGE_SECONDARY_VOICE,
+  DEFAULT_EDGE_VOICE,
+  DEFAULT_GEMINI_LLM_MODEL,
+  DEFAULT_GEMINI_TTS_MODEL,
+  type LlmProviderId,
+  type ReaderTheme,
+  type TtsProviderId,
+  type UserAiSettings,
+} from '../domain/settings.js';
 import { ValidationError } from '../domain/errors.js';
 
 const VALID_FORMATS = new Set<SourceFormat>(['epub', 'pdf', 'txt', 'md']);
@@ -134,10 +143,10 @@ export function validateSettingsForPersistence(settings: UserAiSettings): UserAi
   }
   const ttsProvider: TtsProviderId = VALID_TTS_PROVIDERS.has(settings.ttsProvider)
     ? settings.ttsProvider
-    : 'gemini';
+    : 'edge';
   const llmProvider: LlmProviderId = VALID_LLM_PROVIDERS.has(settings.llmProvider)
     ? settings.llmProvider
-    : 'gemini';
+    : 'none';
   const theme: ReaderTheme = VALID_THEMES.has(settings.theme) ? settings.theme : 'paper';
 
   const ollamaBaseUrl = sanitizeString(settings.ollamaBaseUrl, LIMITS.MAX_URL_LENGTH);
@@ -153,14 +162,26 @@ export function validateSettingsForPersistence(settings: UserAiSettings): UserAi
   return {
     ownerId: settings.ownerId,
     ttsProvider,
-    ttsModel: sanitizeString(settings.ttsModel, 120, 'gemini-3.8-flash-tts'),
-    voiceName: sanitizeString(settings.voiceName, 80, 'Aoede'),
-    secondaryVoiceName: sanitizeString(settings.secondaryVoiceName, 80, 'Charon'),
+    ttsModel: sanitizeString(
+      settings.ttsModel,
+      120,
+      ttsProvider === 'edge' ? 'edge-neural' : DEFAULT_GEMINI_TTS_MODEL
+    ),
+    voiceName: sanitizeString(
+      settings.voiceName,
+      80,
+      ttsProvider === 'edge' ? DEFAULT_EDGE_VOICE : 'Aoede'
+    ),
+    secondaryVoiceName: sanitizeString(
+      settings.secondaryVoiceName,
+      80,
+      ttsProvider === 'edge' ? DEFAULT_EDGE_SECONDARY_VOICE : 'Charon'
+    ),
     llmProvider,
-    llmModel: sanitizeString(settings.llmModel, 120, 'gemini-3.5-flash-lite'),
+    llmModel: sanitizeString(settings.llmModel, 120, DEFAULT_GEMINI_LLM_MODEL),
     ollamaBaseUrl,
     customTtsBaseUrl,
-    enableDirection: Boolean(settings.enableDirection),
+    enableDirection: llmProvider !== 'none' && Boolean(settings.enableDirection),
     narrationStyle: sanitizeString(settings.narrationStyle, LIMITS.MAX_STYLE_HINT),
     theme,
     fontSize: clampNumber(Math.round(settings.fontSize), LIMITS.MIN_FONT_SIZE, LIMITS.MAX_FONT_SIZE),

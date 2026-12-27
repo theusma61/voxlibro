@@ -147,6 +147,12 @@ export interface LocalSecretCredentials {
   ollamaApiKey: string;
 }
 
+export function isDirectionEnabled(
+  settings: Pick<UserAiSettings, 'enableDirection' | 'llmProvider'>
+): boolean {
+  return Boolean(settings.enableDirection) && settings.llmProvider !== 'none';
+}
+
 export function createDefaultSettings(ownerId = ''): UserAiSettings {
   return {
     ownerId,
@@ -154,11 +160,11 @@ export function createDefaultSettings(ownerId = ''): UserAiSettings {
     ttsModel: 'edge-neural',
     voiceName: DEFAULT_EDGE_VOICE,
     secondaryVoiceName: DEFAULT_EDGE_SECONDARY_VOICE,
-    llmProvider: 'gemini',
+    llmProvider: 'none',
     llmModel: DEFAULT_GEMINI_LLM_MODEL,
     ollamaBaseUrl: 'http://localhost:11434',
     customTtsBaseUrl: 'http://localhost:3900/v1',
-    enableDirection: true,
+    enableDirection: false,
     narrationStyle:
       'Narração de audiolivro literário em português brasileiro natural, com pausas dramáticas sutis, respiração realista e variação orgânica de entonação em diálogos.',
     theme: 'paper',

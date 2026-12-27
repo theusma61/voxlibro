@@ -32,6 +32,7 @@ interface ReaderViewProps {
   chapters: ChapterRecord[];
   player: ReaderPlayerState;
   prefs: ReaderPreferences;
+  directionEnabled: boolean;
   directingChapter: boolean;
   onUpdatePrefs: (patch: Partial<ReaderPreferences>) => void;
   onBackLibrary: () => void;
@@ -44,6 +45,7 @@ export function ReaderView({
   chapters,
   player,
   prefs,
+  directionEnabled,
   directingChapter,
   onUpdatePrefs,
   onBackLibrary,
@@ -249,18 +251,22 @@ export function ReaderView({
             />
 
             {/* Direction notes placement */}
-            <div className="mt-3.5 mb-1.5 text-xs text-[var(--muted)]">Notas de direção</div>
-            <SegmentedControl<ReaderNotesMode>
-              ariaLabel="Posição das notas de direção"
-              fullWidth
-              value={prefs.notesMode}
-              onChange={(notesMode) => onUpdatePrefs({ notesMode })}
-              options={[
-                { value: 'margin', label: 'Na margem' },
-                { value: 'inline', label: 'Acima' },
-                { value: 'off', label: 'Ocultas' },
-              ]}
-            />
+            {(directionEnabled || activeChapter?.directed) && (
+              <>
+                <div className="mt-3.5 mb-1.5 text-xs text-[var(--muted)]">Notas de direção</div>
+                <SegmentedControl<ReaderNotesMode>
+                  ariaLabel="Posição das notas de direção"
+                  fullWidth
+                  value={prefs.notesMode}
+                  onChange={(notesMode) => onUpdatePrefs({ notesMode })}
+                  options={[
+                    { value: 'margin', label: 'Na margem' },
+                    { value: 'inline', label: 'Acima' },
+                    { value: 'off', label: 'Ocultas' },
+                  ]}
+                />
+              </>
+            )}
           </PopoverContent>
         </Popover>
       </header>
@@ -365,7 +371,7 @@ export function ReaderView({
               })}
             </div>
 
-            {!activeChapter.directed && (
+            {directionEnabled && !activeChapter.directed && (
               <div
                 className={cn(
                   prefs.notesMode === 'margin' &&
@@ -422,27 +428,29 @@ export function ReaderView({
           </div>
 
           <div className="border-b border-[var(--line)] px-5 pb-4 space-y-2">
-            <Button
-              id="toc-direct-chapter"
-              variant="secondary"
-              className="w-full"
-              disabled={directingChapter || !activeChapter}
-              onClick={onDirectCurrentChapter}
-            >
-              {directingChapter && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              <span>
-                {directingChapter
-                  ? 'Lendo falas e pausas…'
-                  : activeChapter?.directed
-                    ? 'Refazer direção deste capítulo'
-                    : 'Dirigir entonação deste capítulo'}
-              </span>
-            </Button>
+            {directionEnabled && (
+              <Button
+                id="toc-direct-chapter"
+                variant="secondary"
+                className="w-full"
+                disabled={directingChapter || !activeChapter}
+                onClick={onDirectCurrentChapter}
+              >
+                {directingChapter && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                <span>
+                  {directingChapter
+                    ? 'Lendo falas e pausas…'
+                    : activeChapter?.directed
+                      ? 'Refazer direção deste capítulo'
+                      : 'Dirigir entonação deste capítulo'}
+                </span>
+              </Button>
+            )}
             <Button
               id="toc-export-audiobook"
-              variant="ghost"
-              size="sm"
-              className="w-full text-[var(--muted)]"
+              variant={directionEnabled ? 'ghost' : 'secondary'}
+              size={directionEnabled ? 'sm' : 'default'}
+              className={directionEnabled ? 'w-full text-[var(--muted)]' : 'w-full'}
               onClick={() => {
                 setTocOpen(false);
                 onOpenExport();
@@ -450,10 +458,12 @@ export function ReaderView({
             >
               Exportar audiolivro
             </Button>
-            <p className="text-xs leading-relaxed text-[var(--muted)]">
-              A direção identifica quem fala, pausas e o tom de cada trecho. As notas aparecem junto
-              ao texto.
-            </p>
+            {directionEnabled && (
+              <p className="text-xs leading-relaxed text-[var(--muted)]">
+                A direção identifica quem fala, pausas e o tom de cada trecho. As notas aparecem junto
+                ao texto.
+              </p>
+            )}
           </div>
 
           <ol className="flex-1 overflow-y-auto thin-scroll px-2 py-2 space-y-0.5">
