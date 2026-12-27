@@ -319,17 +319,22 @@
   box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 
-/* Uploading shimmer skeleton */
-.cover-skeleton {
-  aspect-ratio: 2 / 3;
-  width: 100%;
-  border-radius: 4px 6px 6px 4px;
+/* Loading & uploading shimmer skeletons */
+.cover-skeleton,
+.ui-skeleton {
   background: var(--fill);
   position: relative;
   overflow: hidden;
 }
 
-.cover-skeleton::after {
+.cover-skeleton {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  border-radius: 4px 6px 6px 4px;
+}
+
+.cover-skeleton::after,
+.ui-skeleton::after {
   content: '';
   position: absolute;
   inset: 0;

@@ -39,6 +39,8 @@ type LibraryFilter = 'all' | 'reading' | 'done';
 
 interface LibraryViewProps {
   books: BookRecord[];
+  loading: boolean;
+  authLoading: boolean;
   activeBook: BookRecord | null;
   activeBookPlaying: boolean;
   user: User | null;
@@ -57,8 +59,12 @@ interface LibraryViewProps {
   onSignOut: () => void;
 }
 
+const SKELETON_SLOTS = [0, 1, 2] as const;
+
 export function LibraryView({
   books,
+  loading,
+  authLoading,
   activeBook,
   activeBookPlaying,
   user,
@@ -185,6 +191,7 @@ export function LibraryView({
   return (
     <section
       aria-label="Biblioteca"
+      aria-busy={loading}
       className="relative flex-1"
       onDragOver={(e) => {
         e.preventDefault();
@@ -201,6 +208,12 @@ export function LibraryView({
         handleFiles(e.dataTransfer.files);
       }}
     >
+      {loading && (
+        <span className="sr-only" role="status">
+          Carregando biblioteca…
+        </span>
+      )}
+
       <input
         ref={fileInputRef}
         id="book-file-input"
@@ -226,7 +239,7 @@ export function LibraryView({
               variant="tinted"
               size="sm"
               className="h-[34px] gap-1 px-2.5 sm:gap-2 sm:px-3.5 sm:pl-2.5"
-              disabled={uploading}
+              disabled={uploading || authLoading}
               onClick={() => fileInputRef.current?.click()}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -249,150 +262,185 @@ export function LibraryView({
               )}
             </button>
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  id="btn-account-menu"
-                  type="button"
-                  aria-label="Conta e preferências"
-                  className="grid h-[34px] w-[34px] place-items-center overflow-hidden rounded-full bg-[var(--fill)] text-sm font-semibold hover:bg-[var(--fill-strong)] transition-colors cursor-pointer shrink-0"
-                >
-                  {user?.photoURL ? (
-                    <img
-                      src={user.photoURL}
-                      alt={user.displayName ?? 'Conta'}
-                      className="h-full w-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
+            {authLoading ? (
+              <div
+                aria-hidden="true"
+                className="ui-skeleton h-[34px] w-[34px] rounded-full shrink-0"
+              />
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    id="btn-account-menu"
+                    type="button"
+                    aria-label="Conta e preferências"
+                    className="grid h-[34px] w-[34px] place-items-center overflow-hidden rounded-full bg-[var(--fill)] text-sm font-semibold hover:bg-[var(--fill-strong)] transition-colors cursor-pointer shrink-0"
+                  >
+                    {user?.photoURL ? (
+                      <img
+                        src={user.photoURL}
+                        alt={user.displayName ?? 'Conta'}
+                        className="h-full w-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <span>{userInitial ?? 'V'}</span>
+                    )}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-[240px]">
+                  {user ? (
+                    <DropdownMenuLabel className="py-2">
+                      <div className="truncate text-sm font-semibold text-[var(--fg)]">
+                        {user.displayName || 'Conta Google'}
+                      </div>
+                      {user.email && <div className="truncate text-xs">{user.email}</div>}
+                    </DropdownMenuLabel>
                   ) : (
-                    <span>{userInitial ?? 'V'}</span>
+                    <DropdownMenuItem onSelect={onSignIn}>Entrar com Google</DropdownMenuItem>
                   )}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-[240px]">
-                {user ? (
-                  <DropdownMenuLabel className="py-2">
-                    <div className="truncate text-sm font-semibold text-[var(--fg)]">
-                      {user.displayName || 'Conta Google'}
-                    </div>
-                    {user.email && <div className="truncate text-xs">{user.email}</div>}
-                  </DropdownMenuLabel>
-                ) : (
-                  <DropdownMenuItem onSelect={onSignIn}>Entrar com Google</DropdownMenuItem>
-                )}
 
-                <DropdownMenuSeparator />
+                  <DropdownMenuSeparator />
 
-                <DropdownMenuItem onSelect={onOpenSettings}>Vozes e narração</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={onOpenSettings}>Vozes e narração</DropdownMenuItem>
 
-                <DropdownMenuSeparator />
+                  <DropdownMenuSeparator />
 
-                <DropdownMenuCheckboxItem
-                  checked={prefs.libraryLayout === 'list'}
-                  onCheckedChange={(checked) =>
-                    onUpdatePrefs({ libraryLayout: checked ? 'list' : 'grid' })
-                  }
-                >
-                  Exibir como lista
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem
-                  checked={prefs.showTitlesBelowCover}
-                  onCheckedChange={(checked) =>
-                    onUpdatePrefs({ showTitlesBelowCover: Boolean(checked) })
-                  }
-                >
-                  Título sob a capa
-                </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem
+                    checked={prefs.libraryLayout === 'list'}
+                    onCheckedChange={(checked) =>
+                      onUpdatePrefs({ libraryLayout: checked ? 'list' : 'grid' })
+                    }
+                  >
+                    Exibir como lista
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuCheckboxItem
+                    checked={prefs.showTitlesBelowCover}
+                    onCheckedChange={(checked) =>
+                      onUpdatePrefs({ showTitlesBelowCover: Boolean(checked) })
+                    }
+                  >
+                    Título sob a capa
+                  </DropdownMenuCheckboxItem>
 
-                <DropdownMenuSeparator />
+                  <DropdownMenuSeparator />
 
-                <DropdownMenuLabel>Aparência</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={prefs.libraryAppearance}
-                  onValueChange={(value) =>
-                    onUpdatePrefs({ libraryAppearance: value as LibraryAppearance })
-                  }
-                >
-                  <DropdownMenuRadioItem id="appearance-light" value="light">
-                    Clara
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem id="appearance-dark" value="dark">
-                    Escura
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem id="appearance-system" value="system">
-                    Automática (sistema)
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
+                  <DropdownMenuLabel>Aparência</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={prefs.libraryAppearance}
+                    onValueChange={(value) =>
+                      onUpdatePrefs({ libraryAppearance: value as LibraryAppearance })
+                    }
+                  >
+                    <DropdownMenuRadioItem id="appearance-light" value="light">
+                      Clara
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem id="appearance-dark" value="dark">
+                      Escura
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem id="appearance-system" value="system">
+                      Automática (sistema)
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
 
-                {user && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={onSignOut}>Sair</DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {user && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={onSignOut}>Sair</DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </header>
 
         {/* Continue Listening / Reading */}
-        {filter === 'all' && featuredBook && (
-          <section className="px-5 pt-4 pb-8 sm:px-10 sm:pt-5 sm:pb-10" aria-label="Continuar">
+        {filter === 'all' && loading ? (
+          <section
+            className="px-5 pt-4 pb-8 sm:px-10 sm:pt-5 sm:pb-10"
+            aria-label="Continuar"
+            aria-hidden="true"
+          >
             <h2 className="mb-3.5 text-xl font-bold tracking-[-0.016em]">Continuar</h2>
             <div className="flex items-end gap-4 sm:gap-5">
-              <button
-                id={`continue-cover-${featuredBook.id}`}
-                type="button"
-                onClick={() => onOpenBook(featuredBook)}
-                className="cover-trigger w-[96px] sm:w-[118px] shrink-0 cursor-pointer rounded-md"
-                aria-label={`Abrir ${featuredBook.title}`}
-                title={`${featuredBook.title} — ${featuredBook.author}`}
-              >
-                <BookCover book={featuredBook} />
-              </button>
+              <div className="w-[96px] sm:w-[118px] shrink-0">
+                <div className="cover-skeleton" />
+              </div>
 
               <div className="min-w-0 flex-1 pb-0.5">
-                <div
-                  className="font-editorial line-clamp-2 text-[19px] sm:text-[23px] leading-[1.15] tracking-[-0.01em]"
-                  title={featuredBook.title}
-                >
-                  {featuredBook.title}
-                </div>
-                <div className="mt-1 truncate text-sm text-[var(--muted)]">
-                  {featuredBook.author}
-                </div>
-                <div className="mt-2.5 text-[13px] text-[var(--muted)] tabular-nums">
-                  {featuredPct > 0 ? `${featuredPct}% · ` : ''}
-                  {formatMinutes(estimateRemainingMinutes(featuredBook, featuredBook.playbackRate))}
-                  {featuredPct > 0 ? ' restantes' : ''}
-                  {featuredIsSample ? ' · Amostra' : ''}
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Button id="btn-continue-listen" onClick={() => onResumeBook(featuredBook)}>
-                    {featuredIsPlayingNow ? (
-                      <>
-                        <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                        <span>Pausar</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                        <span>Continuar ouvindo</span>
-                      </>
-                    )}
-                  </Button>
-                  <Button
-                    id="btn-continue-read"
-                    variant="secondary"
-                    className="hidden sm:inline-flex"
-                    onClick={() => onOpenBook(featuredBook)}
-                  >
-                    Ler
-                  </Button>
+                <div className="ui-skeleton h-[22px] sm:h-[26px] w-[72%] max-w-[260px] rounded-md" />
+                <div className="ui-skeleton mt-2 h-[15px] w-[44%] max-w-[150px] rounded-md" />
+                <div className="ui-skeleton mt-3 h-[14px] w-[52%] max-w-[180px] rounded-md" />
+                <div className="mt-3 flex items-center gap-2">
+                  <div className="ui-skeleton h-9 w-[168px] rounded-full" />
+                  <div className="ui-skeleton hidden sm:block h-9 w-[64px] rounded-full" />
                 </div>
               </div>
             </div>
           </section>
+        ) : (
+          filter === 'all' &&
+          featuredBook && (
+            <section className="px-5 pt-4 pb-8 sm:px-10 sm:pt-5 sm:pb-10" aria-label="Continuar">
+              <h2 className="mb-3.5 text-xl font-bold tracking-[-0.016em]">Continuar</h2>
+              <div className="flex items-end gap-4 sm:gap-5">
+                <button
+                  id={`continue-cover-${featuredBook.id}`}
+                  type="button"
+                  onClick={() => onOpenBook(featuredBook)}
+                  className="cover-trigger w-[96px] sm:w-[118px] shrink-0 cursor-pointer rounded-md"
+                  aria-label={`Abrir ${featuredBook.title}`}
+                  title={`${featuredBook.title} — ${featuredBook.author}`}
+                >
+                  <BookCover book={featuredBook} />
+                </button>
+
+                <div className="min-w-0 flex-1 pb-0.5">
+                  <div
+                    className="font-editorial line-clamp-2 text-[19px] sm:text-[23px] leading-[1.15] tracking-[-0.01em]"
+                    title={featuredBook.title}
+                  >
+                    {featuredBook.title}
+                  </div>
+                  <div className="mt-1 truncate text-sm text-[var(--muted)]">
+                    {featuredBook.author}
+                  </div>
+                  <div className="mt-2.5 text-[13px] text-[var(--muted)] tabular-nums">
+                    {featuredPct > 0 ? `${featuredPct}% · ` : ''}
+                    {formatMinutes(
+                      estimateRemainingMinutes(featuredBook, featuredBook.playbackRate)
+                    )}
+                    {featuredPct > 0 ? ' restantes' : ''}
+                    {featuredIsSample ? ' · Amostra' : ''}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Button id="btn-continue-listen" onClick={() => onResumeBook(featuredBook)}>
+                      {featuredIsPlayingNow ? (
+                        <>
+                          <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                          <span>Pausar</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                          <span>Continuar ouvindo</span>
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      id="btn-continue-read"
+                      variant="secondary"
+                      className="hidden sm:inline-flex"
+                      onClick={() => onOpenBook(featuredBook)}
+                    >
+                      Ler
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )
         )}
 
         {/* Filter Bar */}
@@ -403,9 +451,9 @@ export function LibraryView({
             value={filter}
             onChange={setFilter}
             options={[
-              { value: 'all', label: 'Todos', count: counts.all },
-              { value: 'reading', label: 'Lendo', count: counts.reading },
-              { value: 'done', label: 'Concluídos', count: counts.done },
+              { value: 'all', label: 'Todos', count: loading ? undefined : counts.all },
+              { value: 'reading', label: 'Lendo', count: loading ? undefined : counts.reading },
+              { value: 'done', label: 'Concluídos', count: loading ? undefined : counts.done },
             ]}
           />
           <span className="hidden sm:inline text-[13px] text-[var(--muted)]">
@@ -413,8 +461,50 @@ export function LibraryView({
           </span>
         </div>
 
-        {/* Empty filter state */}
-        {filteredBooks.length === 0 && !uploading ? (
+        {/* Loading skeletons / Empty filter state / Books */}
+        {loading ? (
+          prefs.libraryLayout === 'grid' ? (
+            <div
+              aria-hidden="true"
+              className="grid grid-cols-3 gap-x-3.5 gap-y-6 px-5 sm:grid-cols-[repeat(auto-fill,minmax(132px,1fr))] sm:gap-x-5 sm:gap-y-7 sm:px-10"
+            >
+              {SKELETON_SLOTS.map((slot) => (
+                <div key={slot} className="min-w-0">
+                  <div className="cover-skeleton" />
+                  {prefs.showTitlesBelowCover && (
+                    <div className="mt-2 space-y-1.5">
+                      <div className="ui-skeleton h-3.5 w-[84%] rounded" />
+                      <div className="ui-skeleton h-3 w-[56%] rounded" />
+                    </div>
+                  )}
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="ui-skeleton h-3 w-10 rounded" />
+                    <div className="ui-skeleton h-4 w-4 rounded-full" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div aria-hidden="true" className="px-5 sm:px-10">
+              {SKELETON_SLOTS.map((slot) => (
+                <div
+                  key={slot}
+                  className="flex items-center gap-3 border-b border-[var(--line)] py-2.5"
+                >
+                  <div className="w-11 shrink-0">
+                    <div className="cover-skeleton" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="ui-skeleton h-4 w-[58%] max-w-[240px] rounded" />
+                    <div className="ui-skeleton h-3 w-[38%] max-w-[160px] rounded" />
+                    <div className="ui-skeleton h-[3px] max-w-[220px] rounded-full" />
+                  </div>
+                  <div className="ui-skeleton h-3.5 w-10 shrink-0 rounded" />
+                </div>
+              ))}
+            </div>
+          )
+        ) : filteredBooks.length === 0 && !uploading ? (
           <p className="px-5 py-8 text-[15px] text-[var(--muted)] sm:px-10">
             {filter === 'done'
               ? 'Nenhum livro concluído ainda.'

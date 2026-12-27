@@ -43,6 +43,15 @@ import {
 } from './services/api-client';
 import { loadDeviceCredentials, saveDeviceCredentials } from './services/credentials-store';
 import {
+  clearCachedUserBooks,
+  INITIAL_LIBRARY_SYNC_STATE,
+  isLibraryLoading,
+  loadCachedUserBooks,
+  resolveVisibleUserBooks,
+  saveCachedUserBooks,
+  type LibrarySyncState,
+} from './services/library-cache';
+import {
   applyRootPalette,
   clampFontSize,
   getSystemPrefersDark,
@@ -58,7 +67,14 @@ const TIMER_SEQUENCE: readonly SleepTimerMode[] = ['off', '15m', '30m', 'chapter
 
 export function App() {
   const authState = useAuth();
-  const [books, setBooks] = useState<BookRecord[]>([]);
+  const [booksState, setBooksState] = useState<LibrarySyncState>(INITIAL_LIBRARY_SYNC_STATE);
+  const currentUserId = authState.user?.uid ?? null;
+  const books = resolveVisibleUserBooks(currentUserId, booksState);
+  const libraryLoading = isLibraryLoading({
+    authLoading: authState.loading,
+    userId: currentUserId,
+    syncState: booksState,
+  });
   const [activeBook, setActiveBook] = useState<BookRecord | null>(null);
   const [activeChapters, setActiveChapters] = useState<ChapterRecord[]>([]);
   const [view, setView] = useState<'library' | 'reader'>('library');
@@ -138,20 +154,42 @@ export function App() {
   // Scoped Firestore listeners ONLY when authenticated
   useEffect(() => {
     if (!authState.user) {
-      setBooks([]);
+      setBooksState(INITIAL_LIBRARY_SYNC_STATE);
       setSettings(createDefaultSettings());
       return;
     }
 
     const uid = authState.user.uid;
+    let cancelled = false;
+    let receivedLiveSnapshot = false;
+
+    void loadCachedUserBooks(uid).then((cachedBooks) => {
+      if (cancelled || receivedLiveSnapshot || cachedBooks === null) return;
+      setBooksState({ ownerId: uid, items: cachedBooks, loaded: true });
+    });
+
     const unsubscribe = subscribeUserBooks(
       uid,
-      (userBooks) => setBooks(userBooks),
-      (err) => setAlertError(`Erro ao sincronizar biblioteca: ${err.message}`)
+      (userBooks) => {
+        receivedLiveSnapshot = true;
+        if (cancelled) return;
+        setBooksState({ ownerId: uid, items: userBooks, loaded: true });
+        void saveCachedUserBooks(uid, userBooks);
+      },
+      (err) => {
+        if (cancelled) return;
+        setAlertError(`Erro ao sincronizar biblioteca: ${err.message}`);
+        setBooksState((prev) =>
+          prev.ownerId === uid
+            ? { ...prev, loaded: true }
+            : { ownerId: uid, items: [], loaded: true }
+        );
+      }
     );
 
     void loadUserSettings(uid)
       .then((loaded) => {
+        if (cancelled) return;
         setSettings(loaded);
         setPrefs((prev) => {
           const next = { ...prev, fontSize: clampFontSize(loaded.fontSize) };
@@ -161,7 +199,10 @@ export function App() {
       })
       .catch(() => undefined);
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [authState.user]);
 
   const handleProgressChange = useCallback(
@@ -481,6 +522,21 @@ export function App() {
     }
   }, [activeBook, activeChapters, authState.user, credentials, player.chapterIndex, settings, showToast]);
 
+  const handleSignOut = useCallback(async () => {
+    const uid = authState.user?.uid;
+    if (uid) {
+      await clearCachedUserBooks(uid);
+    }
+    setBooksState(INITIAL_LIBRARY_SYNC_STATE);
+    if (activeBook && activeBook.id !== SAMPLE_BOOK_ID) {
+      player.stop();
+      setActiveBook(null);
+      setActiveChapters([]);
+      setView('library');
+    }
+    await authState.signOut();
+  }, [activeBook, authState, player]);
+
   const showFloatingPlayer = Boolean(activeBook && activeChapters.length > 0);
 
   return (
@@ -564,6 +620,8 @@ export function App() {
       ) : (
         <LibraryView
           books={books}
+          loading={libraryLoading}
+          authLoading={authState.loading}
           activeBook={activeBook}
           activeBookPlaying={player.status === 'playing' || player.status === 'loading'}
           user={authState.user}
@@ -579,7 +637,7 @@ export function App() {
           onExportBook={(book) => void handleExportBook(book)}
           onOpenSettings={() => setShowSettings(true)}
           onSignIn={() => void authState.signIn()}
-          onSignOut={() => void authState.signOut()}
+          onSignOut={() => void handleSignOut()}
         />
       )}
 
